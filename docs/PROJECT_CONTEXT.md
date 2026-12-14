@@ -16,9 +16,9 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Evals (deploy gate) | 62/62 on the memory store and 62/62 on real Postgres (PGlite) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |
 | Database | Neon Postgres chosen (Supabase free-project limit reached; the owner asked for another DB). Project not yet created: waiting for `DATABASE_URL` in `.env` |
-| GitHub repo | Being created: github.com/Vishweshwar-Mesa/anchorline-pilot (public) |
-| Vercel deploy | Pending `.env` |
-| Scheduled jobs | `.github/workflows/jobs.yml` written; needs `CRON_SECRET` and `JOB_BASE_URL` GitHub secrets |
+| GitHub repo | github.com/Vishweshwar-Mesa/anchorline-pilot (public); CI green |
+| Vercel deploy | Live at https://anchorline-pilot-liard.vercel.app (no login). Env set so far: `CRON_SECRET`, `DRY_RUN=true`, `KARTHIK_EMAIL`, `PILOT_START`, `PILOT_END`, `ALPACA_BASE_URL`. Pages show the error state and `/api/health` is 503 until `DATABASE_URL` is set |
+| Scheduled jobs | GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; job endpoint returns 401 without the secret; runs fail loudly until the DB exists |
 | Smoke test (1 share, market hours) | Not done |
 
 ## Components map (as built)

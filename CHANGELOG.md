@@ -4,6 +4,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- First production deploy on Vercel (https://anchorline-pilot-liard.vercel.app), public with no login; GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; `.gitignore` also ignores `.vercel`.
+  Why: the brief's public dashboard and scheduled jobs. Guardrails: 11 (secret generated locally, never printed or committed). Revert: `vercel rollback`, `gh secret delete`.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
