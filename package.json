@@ -1,0 +1,47 @@
+{
+  "name": "anchorline-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Anchorline Capital news-driven paper-trading pilot (Alpaca PAPER only)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit && node scripts/guard-live-host.mjs && node scripts/guard-secrets.mjs",
+    "test": "vitest run tests",
+    "evals": "vitest run evals --reporter=default --reporter=json --outputFile=evals/report.json && EVAL_STORE=pglite vitest run evals",
+    "evals:checker": "node scripts/maker-checker.mjs",
+    "replay": "tsx scripts/replay-day.ts",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
+    "evals:pg": "EVAL_STORE=pglite vitest run evals"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "fast-xml-parser": "^5.12.1",
+    "imapflow": "^2.12.4",
+    "mailparser": "^3.15.5",
+    "next": "^16.5.1",
+    "nodemailer": "^10.6.7",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/mailparser": "^3.10.0",
+    "@types/node": "^22",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19",
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

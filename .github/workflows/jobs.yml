@@ -1,0 +1,66 @@
+name: jobs
+# Pilot scheduler. All times UTC; IST = UTC+05:30; December US Eastern = UTC-5.
+# Every job is idempotent (run keys + deterministic client_order_id), so backup slots are safe.
+# Minutes are off the hour on purpose: GitHub delays or drops runs at the top of the hour.
+on:
+  schedule:
+    - cron: "7,37 * * * *"        # mail-poll every 30 min, all day
+    - cron: "3 12 * * 1-5"        # ingest   17:33 IST (07:03 ET)
+    - cron: "13 13 * * 1-5"       # decide   18:43 IST (08:13 ET)  primary
+    - cron: "41 13 * * 1-5"       # decide   19:11 IST (08:41 ET)  backup / continue chunks
+    - cron: "2 14 * * 1-5"        # report   19:32 IST (09:02 ET)
+    - cron: "19 14 * * 1-5"       # report   19:49 IST backup (before the 20:00 IST open)
+    - cron: "3 15 * * 1-5"        # after-open 20:33 IST (10:03 ET)
+    - cron: "33 15 * * 1-5"       # after-open backup
+    - cron: "4 20 * * 1-5"        # final-flatten 01:34 IST (15:04 ET) close exits; MOC cutoff 15:50 ET
+    - cron: "29 20 * * 1-5"       # final-flatten 01:59 IST (15:29 ET) backup
+    - cron: "31 21 * * 1-5"       # settle   03:01 IST (16:31 ET)
+    - cron: "17 23 * * 1-5"       # settle   04:47 IST backup
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to run now"
+        required: true
+        type: choice
+        options: [mail-poll, ingest, decide, report, after-open, final-flatten, settle, enforce]
+permissions:
+  contents: read
+concurrency:
+  group: jobs-${{ github.event.schedule || github.event.inputs.job }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Pick job
+        id: pick
+        run: |
+          S="${{ github.event.schedule }}"
+          case "$S" in
+            "7,37 * * * *") J=mail-poll ;;
+            "3 12 * * 1-5") J=ingest ;;
+            "13 13 * * 1-5"|"41 13 * * 1-5") J=decide ;;
+            "2 14 * * 1-5"|"19 14 * * 1-5") J=report ;;
+            "3 15 * * 1-5"|"33 15 * * 1-5") J=after-open ;;
+            "4 20 * * 1-5"|"29 20 * * 1-5") J=final-flatten ;;
+            "31 21 * * 1-5"|"17 23 * * 1-5") J=settle ;;
+            *) J="${{ github.event.inputs.job }}" ;;
+          esac
+          echo "job=$J" >> "$GITHUB_OUTPUT"
+      - name: Call job endpoint (loops while the job reports done=false, e.g. chunked decide)
+        env:
+          BASE: ${{ secrets.JOB_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          JOB: ${{ steps.pick.outputs.job }}
+        run: |
+          if [ -z "$BASE" ] || [ -z "$CRON_SECRET" ]; then echo "JOB_BASE_URL / CRON_SECRET secrets missing"; exit 1; fi
+          for i in $(seq 1 12); do
+            code=$(curl -s -o out.json -w "%{http_code}" -X POST -H "Authorization: Bearer $CRON_SECRET" --max-time 90 "$BASE/api/jobs/$JOB" || echo 000)
+            echo "attempt $i -> HTTP $code"; head -c 1500 out.json; echo
+            done=$(node -e "try{const j=require('./out.json');process.stdout.write(String(j.done===true))}catch{process.stdout.write('false')}")
+            status=$(node -e "try{const j=require('./out.json');process.stdout.write(String(j.status||''))}catch{}")
+            if [ "$done" = "true" ]; then [ "$status" = "failed" ] && exit 1; exit 0; fi
+            sleep 10
+          done
+          echo "job did not finish after 12 calls"; exit 1

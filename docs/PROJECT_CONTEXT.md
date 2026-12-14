@@ -1,0 +1,58 @@
+# Project context
+
+Read this and the whole [CHANGELOG.md](../CHANGELOG.md) before touching anything. Update both on every change.
+
+## What and for whom
+
+An automated, news-driven paper-trading pilot for Anchorline Capital, a family office in Coimbatore serving 14 families. The investment head (Karthik) gets an evening report before every US open and can change conditions by email. Paper money only ($100,000 in an Alpaca paper account). Pilot window: Mon 14 to Fri 18 Dec 2026 (US trading days). Target: at least 20 completed trades, each with a written reason, a source URL and a timestamp, and never an invented reason.
+
+## Status (15 Dec 2026, 01:30 IST)
+
+| Area | State |
+|---|---|
+| Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
+| Dashboard (`/karthik`, `/family/07`, `/owner`, `/demo`, `/api/health`) | Built, renders an error state with no DB |
+| Unit + integration tests | 33/33 (26 unit, 7 Postgres via PGlite) |
+| Evals (deploy gate) | 62/62 on the memory store and 62/62 on real Postgres (PGlite) |
+| Replay of a full pilot day (`npm run replay`) | Works with no network |
+| Database | Neon Postgres chosen (Supabase free-project limit reached; the owner asked for another DB). Project not yet created: waiting for `DATABASE_URL` in `.env` |
+| GitHub repo | Being created: github.com/Vishweshwar-Mesa/anchorline-pilot (public) |
+| Vercel deploy | Pending `.env` |
+| Scheduled jobs | `.github/workflows/jobs.yml` written; needs `CRON_SECRET` and `JOB_BASE_URL` GitHub secrets |
+| Smoke test (1 share, market hours) | Not done |
+
+## Components map (as built)
+
+| Actor | Trigger | Input | Context | Processing | AI | Output |
+|---|---|---|---|---|---|---|
+| System (decide) | GitHub cron 08:13 ET (+08:41 backup) | EDGAR 8-K Atom, Alpaca News, Finnhub, PR Newswire RSS (`lib/news/sources.ts`) | Source trust, event priors, config version, market facts (`lib/market.ts`) | Prefilter: dedupe, staleness, ticker evidence, injection scan (`lib/news/prefilter.ts`) | Haiku triage, Sonnet thesis; JSON only, no tools (`lib/llm/analyst.ts`) | Deterministic score, risk gate, `opg` buy in Alpaca paper (`lib/risk/gate.ts`, `lib/jobs/decide.ts`) |
+| System (after-open, settle, final-flatten) | Cron | Broker orders, fills, positions | Trades table, hold rule | Reconciler, OCO protection, exits, P&L vs SPY (`lib/jobs/lifecycle.ts`) | none | Closed trades, trust updates (`lib/trust.ts`), equity snapshots |
+| Karthik (email) | Mail poll every 30 min | Gmail IMAP | Sender verification: From exact + aligned dkim/spf pass in the topmost Gmail header (`lib/email/verify.ts`) | Patch schema, hard ceilings (`lib/config.ts`) | Sonnet parses the email into a schema; code applies it | New config version, ack email, enforce job |
+| Karthik (report) | Cron 09:02 ET (19:32 IST, +09:19 backup) | Stored facts only | Format contract (`lib/email/format.ts`) | Format validator, auto-fix, re-validate | none | Evening email to `KARTHIK_EMAIL` only |
+| Anyone | Opens the URL | Postgres | none | Read-only queries (`lib/dashboard/data.ts`) | none | Public dashboard |
+
+Human gate: Karthik reads the report and changes conditions by email. There is no per-trade approval (ADR 0003).
+
+## Open items (ASSUMED or not yet done)
+
+1. **Late start.** The build started on 15 Dec IST, after the 13 Dec deadline; 14 Dec was missed. The first possible trading run is decide at 18:45 IST on 15 Dec, so at most 4 trading days remain. Reaching 20 completed trades with a 3-day hold is unlikely without invented reasons, which the system will not do. The pace controller lowers min_score (floor 0.50) but never invents trades.
+2. **ASSUMED: holding rule.** Entry day is day 1; sell at the open of day 3; anything past 18 Dec closes at the 18 Dec close (ADR 0007).
+3. **ASSUMED: "9.9% after drift trimmed".** Read as: 9.9% is inside the 10% cap and is not trimmed; above the cap it is trimmed to 80% of the cap (ADR 0007).
+4. **ASSUMED: final flatten time.** 15:04 ET (+15:29 backup), not 02:15 IST (15:45 ET), because MOC is rejected after 15:50 ET and cron can be late (ADR 0004).
+5. **ASSUMED: FAMILY_SHARE_PCT.** Default 100/14 (equal split) until Anchorline gives family 07's share.
+6. **ASSUMED: trust priors.** EDGAR 8-K 0.80, Alpaca News 0.60, Finnhub 0.55, PR Newswire 0.45; event priors by type (migration seeds).
+7. **ASSUMED: cost thresholds.** LLM alert $5/day, kill $15/day.
+8. **ASSUMED: email trust needs alignment.** dkim or spf must pass and align with the From domain, read from the topmost `mx.google.com` header, because the school domain's DMARC is `p=none` and spoofed mail is delivered (ADR 0005).
+9. **ASSUMED: icp.md** is "not applicable" (internal pilot, no market).
+10. **Data source caveats.** Alpaca News on the free plan is unconfirmed (a 403 is logged as a feed error and reported). Finnhub free tier is for personal use. GlobeNewswire RSS returned 403 and was dropped (ADR 0006).
+11. **Maker-checker.** `npm run evals:checker` runs a second model over the eval table; it is SKIPPED in CI unless `ANTHROPIC_API_KEY` is a GitHub secret.
+12. **Weak guardrails** listed in GUARDRAILS.md: injection regex, common-stock heuristic, sector names from Finnhub, adverse-news exits.
+13. **Smoke test.** Must be 1 share in US market hours, then the paper account must be reset. Because the pilot window is already open, the reset also wipes any pilot trades placed before it: do the smoke test before the first live decide, or skip it and rely on the evals and replay.
+14. **Changelog commit hook** (optional in the brief) not added.
+15. **Screenshots** for DESIGN.md are taken after deploy.
+
+## Session handoff
+
+- Gate: `npm run lint && npm test && npm run evals` (evals run twice: memory store and PGlite Postgres).
+- Next: owner fills `.env` -> create the Neon DB -> `npm run db:migrate` -> set Vercel env and deploy -> set GitHub secrets `CRON_SECRET`, `JOB_BASE_URL` -> trigger `mail-poll` and `decide` by hand (`workflow_dispatch`) with `DRY_RUN=true` -> check `/api/health` -> set `DRY_RUN=false` before 18:45 IST.
+- Never: live Alpaca host or keys, emails to anyone but `KARTHIK_EMAIL`, secrets in the repo, weakening a test.

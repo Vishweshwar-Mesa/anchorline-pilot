@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each entry says what, why, how, guardrails affected and how to revert.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-15
+
+### Added
+- **Whole pilot, first build.** Pipeline: news fetchers (EDGAR 8-K, Alpaca News, Finnhub, PR Newswire RSS) -> code prefilter -> LLM analyst (Haiku triage, Sonnet thesis; JSON only, no tools, zod-validated) -> deterministic score -> risk gate in code -> Alpaca paper adapter -> reconciler -> evening report -> trust update.
+  Why: the brief. How: `lib/*`, jobs in `lib/jobs/*`, HTTP endpoints `app/api/jobs/[job]`, cron in `.github/workflows/jobs.yml`.
+  Guardrails: all 11 in AGENTS.md introduced. Revert: n/a (first version).
+- **Paper-only enforcement.** `assertPaperUrl` in the adapter constructor and on every trading call; `PaperUrlError` is fatal at startup; `scripts/guard-live-host.mjs` fails CI if the live trading host string appears anywhere.
+- **Email.** IMAP poll, sender verification (exact From plus aligned dkim/spf pass in the topmost Gmail header), LLM email parser into a strict patch schema, hard ceilings in code, ack emails, format contract with validator and auto-fix; recipients only `KARTHIK_EMAIL`.
+- **Dashboard.** `/karthik`, `/family/07`, `/owner`, `/demo`, `/api/health`; light and dark themes; no login.
+- **Storage on Neon Postgres** (`lib/store/postgres.ts`, `db/migrations/0001_init.sql`, `npm run db:migrate`) with an in-memory store of the same interface for tests.
+  Why: the Supabase free-project limit was reached and the owner asked for a different database. Guardrails: none weakened; RLS stays enabled with no policies, access only through `DATABASE_URL` on the server.
+- **Tests and evals.** 26 unit tests, 7 Postgres integration tests on PGlite, 62-case eval deploy gate (`evals/pilot.eval.test.ts`, table in `evals/EVALS.md`), maker-checker script.
+- **Evals on real Postgres.** `npm run evals` now runs the 62 cases twice: on the memory store and on PGlite with the real migration (`EVAL_STORE=pglite`).
+  Why: the memory store hid three database bugs (below). Revert: drop the second command in the `evals` script.
+- **`npm run replay`** (`scripts/replay-day.ts`): dry run of a full pilot day (decide, report, open fills, after-open, stop hit, settle) against fixtures, no network.
+- Docs: AGENTS.md, CLAUDE.md, README, PROJECT_CONTEXT, GUARDRAILS, company, icp, ARCHITECTURE, DATA_ARCHITECTURE, DATA_MODEL, COST, DESIGN, DEPLOYMENT, RUNBOOK, PREBUILD_PACK, ADRs 0001 to 0008.
+
+### Fixed (found by the evals before first deploy)
+- `preOrderCheck` passed an order when cash was NaN. It now fails closed on any non-finite or non-positive input. Guardrail 4.
+- `PaperUrlError` threw while formatting an invalid URL. It now reports the bad value safely. Guardrail 1.
+- Postgres `IN` filters passed a JS array in a driver-specific way (PGlite rejected it). Now bound as JSON text, the same on every driver.
+- The one-trade-per-candidate unique index was partial (`where candidate_id is not null`), which Postgres cannot use as an `ON CONFLICT` target, so decide failed on real Postgres. It is now a plain unique index (NULLs stay distinct). Guardrail 9.
+- `sources.id` column line was lost when GlobeNewswire was removed from the migration; restored.
+- DATE columns are returned as `YYYY-MM-DD` strings on every driver.
+- First-day report printed dashes for the portfolio line; it now says the portfolio is not measured yet.
+- `.env.example` placeholder for `DATABASE_URL` looked like a credential and tripped the secret guard; it is now blank with a comment.

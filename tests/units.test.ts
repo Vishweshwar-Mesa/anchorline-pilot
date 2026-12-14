@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { applyPatch, defaultConfig, isDryRun, readEnv, sizingBand, validatePatch } from "../lib/config";
+import { autoFix, defaultContract, renderSubject, validateOutgoing } from "../lib/email/format";
+import { parseHeaders, stripQuoted } from "../lib/email/verify";
+import { contentHash, exchangeTickers, prefilterItem, tickerEvidence } from "../lib/news/prefilter";
+import { paceController } from "../lib/risk/pace";
+import { evaluateKillSwitches } from "../lib/risk/killswitch";
+import { computeScore } from "../lib/scoring";
+import { loopHealth, trustFrom } from "../lib/trust";
+import { clientOrderId, tradeIdFromClientOrderId } from "../lib/jobs/orders";
+import { isCommonStock } from "../lib/market";
+import { costUsd } from "../lib/llm/client";
+
+const cfg = defaultConfig({} as any);
+
+describe("config validator", () => {
+  it("accepts allowed keys within ceilings", () => {
+    const v = validatePatch({ max_position_pct: 5, sector_blocklist: ["Energy"] });
+    expect(v.ok).toBe(true);
+  });
+  it("rejects unknown keys (strict schema): nothing applied", () => {
+    const v = validatePatch({ max_position_pct: 5, use_margin: true });
+    expect(v.ok).toBe(false);
+  });
+  it("enforces hard ceilings: position <= 25%, min_score >= 0.50, hold 1..5", () => {
+    expect(validatePatch({ max_position_pct: 25 }).ok).toBe(true);
+    expect(validatePatch({ max_position_pct: 25.01 }).ok).toBe(false);
+    expect(validatePatch({ min_score: 0.49 }).ok).toBe(false);
+    expect(validatePatch({ max_hold_days: 0 }).ok).toBe(false);
+    expect(validatePatch({ cash_reserve_pct: 2 }).ok).toBe(false);
+  });
+  it("rejects unknown source ids and empty patches", () => {
+    expect(validatePatch({ source_blocklist: ["twitter"] }, ["finnhub"]).ok).toBe(false);
+    expect(validatePatch({}).ok).toBe(false);
+  });
+  it("end_pilot_early implies halt and flatten", () => {
+    const c = applyPatch(cfg, { end_pilot_early: true });
+    expect(c.halt_new_entries && c.flatten_all).toBe(true);
+  });
+  it("sizing band is 5-8% at the default 10% cap and scales with the cap", () => {
+    expect(sizingBand(cfg)).toEqual({ minPct: 5, maxPct: 8, trimToPct: 8 });
+    expect(sizingBand({ ...cfg, max_position_pct: 5 }).maxPct).toBe(4);
+  });
+  it("DRY_RUN outside the window, live inside when DRY_RUN=false", () => {
+    const e = readEnv({ DRY_RUN: "false" } as any);
+    expect(isDryRun(e, "2026-12-13")).toBe(true);
+    expect(isDryRun(e, "2026-12-15")).toBe(false);
+    expect(isDryRun(readEnv({} as any), "2026-12-15")).toBe(true); // default is dry
+  });
+});
+
+describe("scoring", () => {
+  it("uses the fixed weights", () => {
+    expect(computeScore({ materiality: 1, confidence: 0, source_trust: 0, event_prior: 0 })).toBe(0.35);
+    expect(computeScore({ materiality: 0.8, confidence: 0.7, source_trust: 0.8, event_prior: 0.6 })).toBeCloseTo(0.745, 3);
+  });
+  it("clamps garbage", () => {
+    expect(computeScore({ materiality: 9, confidence: NaN, source_trust: -1, event_prior: 1 })).toBe(0.5);
+  });
+});
+
+describe("pace controller", () => {
+  it("on pace keeps min_score", () => {
+    expect(paceController({ required: 20, completed: 4, open: 4, tradingDaysTotal: 5, tradingDaysElapsed: 1, baseMinScore: 0.6 }).effectiveMinScore).toBe(0.6);
+  });
+  it("behind pace lowers in 0.02 steps, floor 0.50", () => {
+    expect(paceController({ required: 20, completed: 0, open: 0, tradingDaysTotal: 5, tradingDaysElapsed: 0, baseMinScore: 0.6 }).effectiveMinScore).toBe(0.56);
+    expect(paceController({ required: 20, completed: 0, open: 0, tradingDaysTotal: 5, tradingDaysElapsed: 4, baseMinScore: 0.6 }).effectiveMinScore).toBe(0.5);
+  });
+});
+
+describe("kill switches", () => {
+  it("LLM alert and kill thresholds", () => {
+    const k = evaluateKillSwitches({ equity: 100_000, lastEquity: 100_000, llmSpendToday: 15, cfg, reconcilerBreaches: [], paperUrlOk: true });
+    expect(k.llmHalted && k.llmAlert).toBe(true);
+  });
+  it("no halt in normal conditions", () => {
+    expect(evaluateKillSwitches({ equity: 100_500, lastEquity: 100_000, llmSpendToday: 1, cfg, reconcilerBreaches: [], paperUrlOk: true }).entriesHalted).toBe(false);
+  });
+});
+
+describe("prefilter", () => {
+  const base = { source_id: "x", external_id: "1", url: "https://e.com/a", headline: "Acme beats", summary: "", body: "", published_at: "2026-12-15T11:00:00Z", tickers: ["ACME"] };
+  const prev = new Date("2026-12-14T13:15:00Z");
+  const now = new Date("2026-12-15T13:15:00Z");
+  it("reads exchange tickers", () => {
+    expect(exchangeTickers("Acme Corp (NASDAQ: ACME) and Beta (NYSE:BETA)")).toEqual(["ACME", "BETA"]);
+  });
+  it("ticker evidence from tag or text only", () => {
+    expect(tickerEvidence({ ...base, tickers: [] }, "ACME")).toBe(false);
+    expect(tickerEvidence({ ...base, tickers: [], summary: "(NYSE: ACME)" }, "ACME")).toBe(true);
+  });
+  it("rejects market wraps and multi-ticker lists", () => {
+    expect(prefilterItem({ ...base, headline: "10 stocks to watch this week" }, prev, now, 30).ok).toBe(false);
+    expect(prefilterItem({ ...base, tickers: ["A", "B", "C", "D"] }, prev, now, 30).ok).toBe(false);
+  });
+  it("rejects future timestamps and missing URL", () => {
+    expect(prefilterItem({ ...base, published_at: "2026-12-16T00:00:00Z" }, prev, now, 30).ok).toBe(false);
+    expect(prefilterItem({ ...base, url: "" }, prev, now, 30).ok).toBe(false);
+  });
+  it("dedupe hash ignores punctuation and case", () => {
+    expect(contentHash("ACME Beats!")).toBe(contentHash("acme beats"));
+  });
+});
+
+describe("email helpers", () => {
+  it("unfolds headers", () => {
+    const h = parseHeaders("A: one\r\n two\r\nB: x\r\n\r\nbody");
+    expect(h[0]).toEqual({ name: "a", value: "one two" });
+  });
+  it("strips quoted reply text", () => {
+    expect(stripQuoted("Set stop to 3%.\n\nOn Tue, Karthik wrote:\n> old report")).toBe("Set stop to 3%.");
+  });
+  it("default subject format", () => {
+    expect(renderSubject(defaultContract("k@x.co").report_subject_template, "2026-12-15")).toBe("[Anchorline Pilot] Evening report - Tue 15 Dec 2026");
+  });
+  it("validator catches em dashes and secrets; autofix removes dashes", () => {
+    const c = defaultContract("k@x.co");
+    const e = { kind: "ack" as const, to: ["k@x.co"], subject: "[Anchorline Pilot] Received: x", body: "Done — ok" };
+    expect(validateOutgoing(e, c, "k@x.co").ok).toBe(false);
+    expect(validateOutgoing(autoFix(e, c, "k@x.co"), c, "k@x.co").ok).toBe(true);
+    expect(validateOutgoing({ ...e, body: "key sk-ant-abcdefghijklmnop" }, c, "k@x.co").ok).toBe(false);
+  });
+});
+
+describe("misc", () => {
+  it("client order id round-trips the trade id", () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    expect(tradeIdFromClientOrderId(clientOrderId(id, "entry"))).toBe(id);
+    expect(clientOrderId(id, "entry").length).toBeLessThanOrEqual(128);
+  });
+  it("common stock heuristic excludes ETFs, OTC and Arca", () => {
+    const a = (name: string, exchange = "NASDAQ") => ({ symbol: "X", name, exchange, class: "us_equity", status: "active", tradable: true });
+    expect(isCommonStock(a("Acme Inc. Common Stock"))).toBe(true);
+    expect(isCommonStock(a("SPDR S&P 500 ETF Trust", "ARCA"))).toBe(false);
+    expect(isCommonStock(a("Acme Inc.", "OTC"))).toBe(false);
+    expect(isCommonStock(a("Acme Acquisition Corp Units"))).toBe(false);
+  });
+  it("trust formula and loop health thresholds", () => {
+    expect(trustFrom(0.6, 0, 0)).toBe(0.6);
+    expect(trustFrom(0.6, 6, 0)).toBe(0.3);
+    expect(loopHealth({ closedTrades: 12, maxDriftFromPrior: 0.01, maxSingleStep: 0.05 }).status).toBe("failing");
+    expect(loopHealth({ closedTrades: 3, maxDriftFromPrior: 0.2, maxSingleStep: 0.2 }).status).toBe("failing");
+  });
+  it("LLM cost uses per-model prices and assumes the expensive price for unknown models", () => {
+    expect(costUsd("claude-haiku-5-5", 1_000_000, 0)).toBe(0.1);
+    expect(costUsd("unknown", 1_000_000, 0)).toBe(4);
+  });
+});
