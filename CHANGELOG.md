@@ -5,6 +5,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Neon database `anchorline-pilot-db` created through the Vercel Marketplace (`vercel integration add neon`, region iad1) and connected to the project; migration applied on Neon (19 tables, RLS on). Alpaca paper keys verified and set in Vercel; `SEC_USER_AGENT` set to the project contact. Live `ingest` on production stored 816 items.
+  Why: go live for the 15 Dec decide run. Guardrails: 1 (paper host and `PK` key prefix checked), 11 (values loaded from `.env` by script, never printed). Revert: remove the Neon integration in Vercel, `vercel env rm`.
 - First production deploy on Vercel (https://anchorline-pilot-liard.vercel.app), public with no login; GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; `.gitignore` also ignores `.vercel`.
   Why: the brief's public dashboard and scheduled jobs. Guardrails: 11 (secret generated locally, never printed or committed). Revert: `vercel rollback`, `gh secret delete`.
 

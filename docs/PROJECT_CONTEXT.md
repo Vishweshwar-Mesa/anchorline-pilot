@@ -6,7 +6,7 @@ Read this and the whole [CHANGELOG.md](../CHANGELOG.md) before touching anything
 
 An automated, news-driven paper-trading pilot for Anchorline Capital, a family office in Coimbatore serving 14 families. The investment head (Karthik) gets an evening report before every US open and can change conditions by email. Paper money only ($100,000 in an Alpaca paper account). Pilot window: Mon 14 to Fri 18 Dec 2026 (US trading days). Target: at least 20 completed trades, each with a written reason, a source URL and a timestamp, and never an invented reason.
 
-## Status (15 Dec 2026, 01:30 IST)
+## Status (15 Dec 2026, 16:50 IST)
 
 | Area | State |
 |---|---|
@@ -15,11 +15,12 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Unit + integration tests | 33/33 (26 unit, 7 Postgres via PGlite) |
 | Evals (deploy gate) | 62/62 on the memory store and 62/62 on real Postgres (PGlite) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |
-| Database | Neon Postgres chosen (Supabase free-project limit reached; the owner asked for another DB). Project not yet created: waiting for `DATABASE_URL` in `.env` |
+| Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |
 | GitHub repo | github.com/Vishweshwar-Mesa/anchorline-pilot (public); CI green |
-| Vercel deploy | Live at https://anchorline-pilot-liard.vercel.app (no login). Env set so far: `CRON_SECRET`, `DRY_RUN=true`, `KARTHIK_EMAIL`, `PILOT_START`, `PILOT_END`, `ALPACA_BASE_URL`. Pages show the error state and `/api/health` is 503 until `DATABASE_URL` is set |
+| Vercel deploy | Live at https://anchorline-pilot-liard.vercel.app (no login), DB `ok`. Set: `DATABASE_URL`, `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` (paper, verified: ACTIVE, $100,000, 0 orders), `SEC_USER_AGENT`, `CRON_SECRET`, `DRY_RUN=true`, `KARTHIK_EMAIL`, pilot dates. Missing: `ANTHROPIC_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` (owner must create), `FINNHUB_API_KEY` (optional) |
 | Scheduled jobs | GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; job endpoint returns 401 without the secret; runs fail loudly until the DB exists |
-| Smoke test (1 share, market hours) | Not done |
+| Live feed test | `ingest` on production, 15 Dec 16:46 IST: EDGAR 196, Alpaca News 600, PR Newswire 20 items; Finnhub skipped (no key) |
+| Smoke test (1 share, market hours) | Skipped: the paper account is clean (0 orders) and a reset now would risk pilot trades; covered by evals and replay |
 
 ## Components map (as built)
 
@@ -35,7 +36,7 @@ Human gate: Karthik reads the report and changes conditions by email. There is n
 
 ## Open items (ASSUMED or not yet done)
 
-1. **Late start.** The build started on 15 Dec IST, after the 13 Dec deadline; 14 Dec was missed. The first possible trading run is decide at 18:45 IST on 15 Dec, so at most 4 trading days remain. Reaching 20 completed trades with a 3-day hold is unlikely without invented reasons, which the system will not do. The pace controller lowers min_score (floor 0.50) but never invents trades.
+1. **Late start.** The build ran into 15 Dec IST, after the 13 Dec deadline; 14 Dec was missed. The first possible trading run is decide at 18:45 IST on 15 Dec, so at most 4 trading days remain. Reaching 20 completed trades with a 3-day hold is unlikely without invented reasons, which the system will not do. The pace controller lowers min_score (floor 0.50) but never invents trades.
 2. **ASSUMED: holding rule.** Entry day is day 1; sell at the open of day 3; anything past 18 Dec closes at the 18 Dec close (ADR 0007).
 3. **ASSUMED: "9.9% after drift trimmed".** Read as: 9.9% is inside the 10% cap and is not trimmed; above the cap it is trimmed to 80% of the cap (ADR 0007).
 4. **ASSUMED: final flatten time.** 15:04 ET (+15:29 backup), not 02:15 IST (15:45 ET), because MOC is rejected after 15:50 ET and cron can be late (ADR 0004).
@@ -44,7 +45,7 @@ Human gate: Karthik reads the report and changes conditions by email. There is n
 7. **ASSUMED: cost thresholds.** LLM alert $5/day, kill $15/day.
 8. **ASSUMED: email trust needs alignment.** dkim or spf must pass and align with the From domain, read from the topmost `mx.google.com` header, because the school domain's DMARC is `p=none` and spoofed mail is delivered (ADR 0005).
 9. **ASSUMED: icp.md** is "not applicable" (internal pilot, no market).
-10. **Data source caveats.** Alpaca News on the free plan is unconfirmed (a 403 is logged as a feed error and reported). Finnhub free tier is for personal use. GlobeNewswire RSS returned 403 and was dropped (ADR 0006).
+10. **Data source caveats.** Alpaca News works on the free plan (verified 15 Dec, HTTP 200). Finnhub free tier is for personal use. GlobeNewswire RSS returned 403 and was dropped (ADR 0006).
 11. **Maker-checker.** `npm run evals:checker` runs a second model over the eval table; it is SKIPPED in CI unless `ANTHROPIC_API_KEY` is a GitHub secret.
 12. **Weak guardrails** listed in GUARDRAILS.md: injection regex, common-stock heuristic, sector names from Finnhub, adverse-news exits.
 13. **Smoke test.** Must be 1 share in US market hours, then the paper account must be reset. Because the pilot window is already open, the reset also wipes any pilot trades placed before it: do the smoke test before the first live decide, or skip it and rely on the evals and replay.
@@ -54,5 +55,5 @@ Human gate: Karthik reads the report and changes conditions by email. There is n
 ## Session handoff
 
 - Gate: `npm run lint && npm test && npm run evals` (evals run twice: memory store and PGlite Postgres).
-- Next: owner fills `.env` -> create the Neon DB -> `npm run db:migrate` -> set Vercel env and deploy -> set GitHub secrets `CRON_SECRET`, `JOB_BASE_URL` -> trigger `mail-poll` and `decide` by hand (`workflow_dispatch`) with `DRY_RUN=true` -> check `/api/health` -> set `DRY_RUN=false` before 18:45 IST.
+- Next: owner adds `ANTHROPIC_API_KEY` and the Gmail pair to `.env` -> verify and push them to Vercel (never printed) -> redeploy -> set GitHub secrets `CRON_SECRET`, `JOB_BASE_URL` -> trigger `mail-poll` and `decide` by hand (`workflow_dispatch`) with `DRY_RUN=true` -> check `/api/health` -> set `DRY_RUN=false` before 18:45 IST.
 - Never: live Alpaca host or keys, emails to anyone but `KARTHIK_EMAIL`, secrets in the repo, weakening a test.
