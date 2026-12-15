@@ -32,9 +32,9 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
           <p className="muted small">Family 07 (an example family). Your share is {f.sharePct.toFixed(2)}% of the pilot portfolio. This is a test with pretend money, not real savings, and not investment advice.</p>
         </div>
         <div className="grid" style={{ marginBottom: 16 }}>
-          <Kpi span="col-4" big label="Value of your share" value={<span className="num">{fmtUsd(f.value)}</span>} note={f.value == null ? "not recorded yet" : `started at ${fmtUsd(f.startValue)}`} />
+          <Kpi span="col-4" big label="Value of your share" value={<span className="num">{fmtUsd(f.value ?? f.startValue)}</span>} note={f.value == null ? "starting value, first update after the US open" : `started at ${fmtUsd(f.startValue)}`} />
           <Kpi span="col-4" big label="Change since the start" value={<Delta value={gain} kind="usd" unknownReason="not recorded yet" />} note={<Delta value={f.returnPct} />} />
-          <Kpi span="col-4" big label="Kept as cash" value={<span className="num">{fmtUsd(f.cash)}</span>} note={`as of ${fmtIst(f.asOf)}`} />
+          <Kpi span="col-4" big label="Kept as cash" value={<span className="num">{fmtUsd(f.cash ?? (f.value == null ? f.startValue : null))}</span>} note={f.asOf ? `as of ${fmtIst(f.asOf)}` : "all cash until the first buy"} />
         </div>
         <div className="grid">
           <Card title="Your share over time" span="col-12" empty={f.curve.filter((p) => p.value != null).length < 2 ? `The line starts after the first US market day. Your share started at ${fmtUsd(f.startValue)}.` : false}>

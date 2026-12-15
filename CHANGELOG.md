@@ -5,6 +5,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **Home page rebuilt and motion added (GSAP).** Owner said the home page looked plain. New home: live hero numbers (value, vs SPY, trades, AI cost), an animated six-step pipeline with today's counts from the database, view cards, today's IST schedule with the next job marked, and the guardrails in plain words. `app/components/Motion.tsx` (in the root layout) uses `gsap` + `@gsap/react` + ScrollTrigger on every page: cards rise in, KPI numbers count up to the server-rendered value, chart lines draw, bars and meters grow. Everything is off under `prefers-reduced-motion`, and pages are complete without JavaScript. Market-standard polish: glass sticky top bar, 12px radius, soft depth, hover lift, focus rings, tabular numbers. Pattern references: calm money UI (Mercury), outcome-first hero, trust signals up front.
+- Karthik layout: cards no longer stretch into empty boxes; holdings sits beside cost; job grid columns capped. Family tiles show the starting share value before the first snapshot.
+
+### Fixed
+- **Dashboard showed the old $5/$15 LLM limits** (home page said "hard stop at $15"). The dashboard read cost limits from the stored config version; the jobs already used the operator values ($1/$3). `latestConfig` in `lib/dashboard/data.ts` now applies `OPERATOR_FIELDS` the same way as `loadConfig`. Display only: enforcement was already correct.
+
+### Changed
 - **Dashboard redesign with charts and cost analysis** (owner request). `/karthik`: KPI sparklines, portfolio vs SPY line, pipeline funnel, rejection reasons, trade cards, holdings against the cap, trust dumbbell, cost bullet plus stacked spend by model plus cost per call and per trade, 7-day job grid. `/owner` is now Mr Anand's simple view (4 numbers, chart, cash vs invested, paragraph). `/family/07` gets a value line and holdings bars. New `app/components/charts.tsx` and `spark.tsx` (own SVG, no library); old `LineChart.tsx` removed; data loaders add funnel, reasons, cost series and stats, job grid, owner positions, family curve. Every chart has a table view and an empty state.
   Fixed on the way: job-grid day bucketing used `String(date).slice(0,10)`, which breaks on Postgres Date objects. README called `/owner` a system-owner page; the case says the owner wants a simple summary.
   Guardrails: 11 unchanged (no new data exposed; ignored emails stay masked). Checked: lint, 41 tests, 62+62 evals, build, all pages 200 against the live database. Revert: `git revert` this commit.

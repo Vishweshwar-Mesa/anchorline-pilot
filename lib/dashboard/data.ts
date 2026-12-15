@@ -1,4 +1,4 @@
-import { STARTING_EQUITY, defaultConfig, readEnv, PilotConfig } from "../config";
+import { OPERATOR_FIELDS, STARTING_EQUITY, defaultConfig, readEnv, PilotConfig } from "../config";
 import { PostgresStore } from "../store/postgres";
 import { Row, Store } from "../store/types";
 import { category } from "../jobs/report";
@@ -112,7 +112,10 @@ async function summary(s: Store, cfg: PilotConfig): Promise<Summary> {
 
 async function latestConfig(s: Store): Promise<{ cfg: PilotConfig; version: number | null }> {
   const [row] = await s.select("config_versions", { order: { col: "version", asc: false }, limit: 1 });
-  return { cfg: { ...defaultConfig(), ...((row?.config as PilotConfig) ?? {}) }, version: row ? Number(row.version) : null };
+  const base = defaultConfig();
+  const cfg: PilotConfig = { ...base, ...((row?.config as PilotConfig) ?? {}) };
+  for (const k of OPERATOR_FIELDS) (cfg as any)[k] = (base as any)[k]; // same rule as the jobs: cost and model limits come from code/env
+  return { cfg, version: row ? Number(row.version) : null };
 }
 
 async function latestPositions(s: Store) {

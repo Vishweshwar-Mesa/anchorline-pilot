@@ -102,7 +102,7 @@ function Halts({ d }: { d: KarthikData }) {
 function Positions({ d }: { d: KarthikData }) {
   const invested = d.positions.rows.reduce((a: number, p: any) => a + Number(p.market_value || 0), 0);
   return (
-    <Card title="Holdings" id="positions" span="col-4" aside={<span className="xsmall muted">{d.positions.takenAt ? `as of ${fmtIst(d.positions.takenAt)}` : ""}</span>}>
+    <Card title="Holdings" id="positions" span="col-6" aside={<span className="xsmall muted">{d.positions.takenAt ? `as of ${fmtIst(d.positions.takenAt)}` : ""}</span>}>
       <SplitBar parts={[{ label: "Invested", value: invested, slot: 1 }, { label: "Cash", value: d.summary.cash ?? (invested ? 0 : 100_000), slot: 3 }]} />
       {d.positions.rows.length ? (
         <>

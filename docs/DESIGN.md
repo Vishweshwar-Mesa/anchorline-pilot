@@ -174,3 +174,7 @@ The light slots pass with a contrast WARN, so every chart has visible labels and
 | `/family/07` | share value over time, cash vs in companies, holdings bars, plain sentences |
 
 Every chart has an empty state that says when data will arrive (first decision 18:43 IST, first equity snapshot after the US open).
+
+## Home page and motion (added 15 Dec 2026)
+
+Home (`app/page.tsx`): live hero numbers, animated pipeline (`app/components/Pipeline.tsx`, boxes match the code stages; AI step in slot 2 colour, human step dashed), view cards, today's IST schedule, guardrails. Motion (`app/components/Motion.tsx`, GSAP 3.15 with `useGSAP` and ScrollTrigger): rise-in for cards, count-up for KPI numbers (ends on the exact server text), line draw, bar and meter growth, once per element on scroll. `gsap.matchMedia("(prefers-reduced-motion: no-preference)")` gates all of it. Polish tokens: `--radius` 12px, `--shadow`, `--ring`.

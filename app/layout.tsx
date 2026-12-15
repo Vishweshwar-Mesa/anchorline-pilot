@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import Motion from "./components/Motion";
 
 export const metadata: Metadata = {
   title: "Anchorline Capital pilot",
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         {children}
+        <Motion />
         <footer className="footer">
           Anchorline Capital paper-trading pilot, 14 to 18 Dec 2026. Paper money in an Alpaca paper account, not investment advice. Every figure on this page is read from the pilot database; a dash means the value is not recorded yet.
         </footer>
