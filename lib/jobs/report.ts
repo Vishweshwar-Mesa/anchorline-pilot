@@ -9,22 +9,36 @@ const usd = (n: number | null | undefined) => (n == null || !Number.isFinite(Num
 const pct = (n: number | null | undefined) => (n == null || !Number.isFinite(Number(n)) ? "-" : `${Number(n) >= 0 ? "+" : ""}${Number(n).toFixed(2)}%`);
 
 /** Plain-language rejection category for the "not done and why" section. */
-function category(reason: string | null): string {
+/** Plain-words category for a recorded rejection reason. Ordered: the first match wins, most specific first. */
+const CATEGORIES: [RegExp, string][] = [
+  [/injection/, "possible prompt injection (ignored)"],
+  [/spend kill|llm halted/, "model spend limit reached (not scored)"],
+  [/daily (llm item|thesis) cap/, "daily model-call cap reached (not scored)"],
+  [/llm unavailable|model output rejected/, "model call failed (not scored)"],
+  [/not scored before the order window|order window/, "order window passed"],
+  [/unsure/, "model unsure (not acted on)"],
+  [/model analysed|ticker mismatch/, "article was about a different company"],
+  [/broker refused/, "broker refused the order"],
+  [/pre-order check|cash floor|cap at order|size/, "position or cash limit"],
+  [/halt/, "new entries halted"],
+  [/no market data/, "no market data for the ticker"],
+  [/common stock|tradable/, "not a tradable US common stock"],
+  [/price .* below|min_price/, "share price below $5"],
+  [/liquidity|dollar volume/, "not liquid enough"],
+  [/chase|move since news|not_chased/, "already moved too much (no chasing)"],
+  [/stale|cutoff|too old|fresh/, "news too old"],
+  [/specific/, "not one specific event"],
+  [/bullish|direction/, "not bullish (long only)"],
+  [/materiality/, "not a big enough surprise"],
+  [/expected.reaction/, "no price reaction expected"],
+  [/score/, "score below threshold"],
+  [/already held/, "already held"],
+  [/blocklist|blocked|allowlist/, "excluded by your conditions"],
+  [/source_trust|trust floor/, "source not trusted enough"],
+];
+export function category(reason: string | null): string {
   const r = (reason ?? "").toLowerCase();
-  if (r.includes("injection")) return "possible prompt injection (ignored)";
-  if (r.includes("unsure")) return "model unsure (not acted on)";
-  if (r.includes("halt")) return "new entries halted";
-  if (r.includes("score")) return "score below threshold";
-  if (r.includes("bullish") || r.includes("direction")) return "not bullish (long only)";
-  if (r.includes("materiality")) return "not a big enough surprise";
-  if (r.includes("liquidity") || r.includes("dollar volume")) return "not liquid enough";
-  if (r.includes("common stock") || r.includes("tradable")) return "not a tradable US common stock";
-  if (r.includes("chase") || r.includes("move since news")) return "already moved too much (no chasing)";
-  if (r.includes("stale") || r.includes("cutoff")) return "news too old";
-  if (r.includes("specific")) return "not one specific event";
-  if (r.includes("llm") || r.includes("model output")) return "model call failed or halted";
-  if (r.includes("window")) return "order window passed";
-  if (r.includes("already held")) return "already held";
+  for (const [re, label] of CATEGORIES) if (re.test(r)) return label;
   return "other rule";
 }
 

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/jobs/mail-poll", "schedule": "0 12 * * *" },
+    { "path": "/api/jobs/decide", "schedule": "0 13 * * 1-5" },
+    { "path": "/api/jobs/report", "schedule": "0 14 * * 1-5" },
+    { "path": "/api/jobs/after-open", "schedule": "0 15 * * 1-5" },
+    { "path": "/api/jobs/final-flatten", "schedule": "0 20 * * 1-5" },
+    { "path": "/api/jobs/settle", "schedule": "0 22 * * 1-5" }
+  ]
+}

@@ -14,7 +14,8 @@
     "evals:checker": "node scripts/maker-checker.mjs",
     "replay": "tsx scripts/replay-day.ts",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
-    "evals:pg": "EVAL_STORE=pglite vitest run evals"
+    "evals:pg": "EVAL_STORE=pglite vitest run evals",
+    "shadow": "tsx --env-file=.env scripts/shadow-decide.ts"
   },
   "engines": {
     "node": ">=20"

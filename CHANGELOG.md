@@ -4,6 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Shadow run** (`npm run shadow`, `scripts/shadow-decide.ts`): the full morning pipeline against real feeds, real Alpaca market data, the real LLM and the real gate, with a throwaway in-memory Postgres, DRY_RUN forced and a mock mailer. First run 15 Dec 17:45 IST: 905 items, 751 candidates, 227 Haiku + 3 Sonnet calls ($0.09), 1 would-be order (TSLA x14, score 0.575), report composed and validated.
+- **Backup scheduler: Vercel Cron** (`vercel.json`) plus a `GET` handler on `/api/jobs/[job]` that loops chunks; `maxDuration` 300. Why: GitHub scheduled runs had not started for the new repo. Revert: delete `vercel.json`.
+
+### Fixed
+- Evening report rejection categories: ordered rules, most specific first. Before, 119 of 751 rejections in the shadow run showed as "other rule", a thesis-cap rejection would have read "score below threshold" and an LLM spend kill "new entries halted". New categories: no market data, price below $5, article about a different company, model-call cap, broker refused, position or cash limit, excluded by your conditions. Test: `report rejection categories`.
+- Public Actions logs: the jobs workflow printed up to 1,500 characters of each job response, which for mail-poll can include email subjects. It now prints only job, status, done, phase and a short error.
+
 ### Changed
 - Production address is now https://anchorline-pilot-vish.vercel.app (owner's choice; the Vercel-generated `-liard` address still works). GitHub secret `JOB_BASE_URL` and Vercel `DASHBOARD_URL` point to it. Revert: set both back to the `-liard` address.
 

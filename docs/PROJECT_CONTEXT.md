@@ -18,7 +18,8 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |
 | GitHub repo | github.com/Vishweshwar-Mesa/anchorline-pilot (public); CI green |
 | Vercel deploy | Live at https://anchorline-pilot-vish.vercel.app (no login), DB `ok`. Set: `DATABASE_URL`, `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` (paper, verified: ACTIVE, $100,000, 0 orders), `SEC_USER_AGENT`, `CRON_SECRET`, `DRY_RUN=true`, `KARTHIK_EMAIL`, pilot dates. Gmail pilot mailbox set and verified. `ANTHROPIC_API_KEY` set and verified; `DRY_RUN=false` (paper orders from the 15 Dec decide). Gemini backup live (`gemini-3.5-flash-lite` / `gemini-3.5-flash`, used only when an Anthropic call fails; verified 15 Dec). Finnhub key set and verified, `FINNHUB_API_KEY` (optional) |
-| Scheduled jobs | GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; job endpoint returns 401 without the secret; runs fail loudly until the DB exists |
+| Shadow run (real services, no orders) | 15 Dec 17:45 IST: all 4 feeds ok, 230 LLM calls $0.09, 1 would-be order (TSLA), report ok. Repeat any time with `npm run shadow` |
+| Scheduled jobs | GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; job endpoint returns 401 without the secret; GitHub cron had not fired by 15 Dec 17:40 IST (manual dispatch works), so Vercel Cron is the backup (`vercel.json`, once a day per job) |
 | Live feed test | `ingest` on production, 15 Dec 16:46 IST: EDGAR 196, Alpaca News 600, PR Newswire 20 items; Finnhub key added later the same day |
 | Smoke test (1 share, market hours) | Skipped: the paper account is clean (0 orders) and a reset now would risk pilot trades; covered by evals and replay |
 

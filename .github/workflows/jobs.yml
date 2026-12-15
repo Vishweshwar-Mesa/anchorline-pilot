@@ -57,7 +57,9 @@ jobs:
           if [ -z "$BASE" ] || [ -z "$CRON_SECRET" ]; then echo "JOB_BASE_URL / CRON_SECRET secrets missing"; exit 1; fi
           for i in $(seq 1 12); do
             code=$(curl -s -o out.json -w "%{http_code}" -X POST -H "Authorization: Bearer $CRON_SECRET" --max-time 90 "$BASE/api/jobs/$JOB" || echo 000)
-            echo "attempt $i -> HTTP $code"; head -c 1500 out.json; echo
+            echo "attempt $i -> HTTP $code"
+            # public repo: Actions logs are public, so print only job/status/done/phase, never the summary (it can hold email subjects)
+            node -e "try{const j=require('./out.json');console.log(JSON.stringify({job:j.job,status:j.status,done:j.done,phase:j.summary&&j.summary.phase,error:j.error?String(j.error).slice(0,120):undefined}))}catch{console.log('non-JSON response')}"
             done=$(node -e "try{const j=require('./out.json');process.stdout.write(String(j.done===true))}catch{process.stdout.write('false')}")
             status=$(node -e "try{const j=require('./out.json');process.stdout.write(String(j.status||''))}catch{}")
             if [ "$done" = "true" ]; then [ "$status" = "failed" ] && exit 1; exit 0; fi

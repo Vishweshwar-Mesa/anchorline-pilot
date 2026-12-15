@@ -230,3 +230,23 @@ describe("Gemini backup (only when Anthropic fails; Flash class only)", () => {
     expect((await new GeminiProvider("k", bad).json(call("gemini-3.5-flash"))).ok).toBe(false);
   });
 });
+
+describe("report rejection categories use plain words and the real reason", () => {
+  it("maps the reasons the live shadow run produced, most specific first", async () => {
+    const { category } = await import("../lib/jobs/report");
+    const cases: [string, string][] = [
+      ["no market data for ticker", "no market data for the ticker"],
+      ["price 3.2 below $5", "share price below $5"],
+      ["model analysed NONE not MS", "article was about a different company"],
+      ["not scored: daily thesis cap 12 reached (lower triage score)", "daily model-call cap reached (not scored)"],
+      ["LLM halted by spend kill switch: not scored, not traded", "model spend limit reached (not scored)"],
+      ["bullish: direction neutral", "not bullish (long only)"],
+      ["not one specific news event", "not one specific event"],
+      ["materiality: materiality 0.30 vs 0.5", "not a big enough surprise"],
+      ["not a US-listed common stock (ETF, fund, OTC or other)", "not a tradable US common stock"],
+      ["20-day average dollar volume $12M below $50M", "not liquid enough"],
+      ["new entries halted: daily loss", "new entries halted"],
+    ];
+    for (const [r, want] of cases) expect([r, category(r)]).toEqual([r, want]);
+  });
+});
