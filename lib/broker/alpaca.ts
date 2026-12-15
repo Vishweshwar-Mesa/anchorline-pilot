@@ -73,7 +73,7 @@ export class AlpacaPaperBroker implements Broker {
 
   private async trade(path: string, init: RequestInit = {}): Promise<any> {
     const url = assertPaperUrl(this.base) + path; // re-asserted on every call
-    const res = await fetch(url, { ...init, headers: this.headers(), cache: "no-store" });
+    const res = await fetch(url, { ...init, headers: this.headers(), cache: "no-store", signal: AbortSignal.timeout(20_000) });
     if (res.status === 404) return null;
     const text = await res.text();
     if (!res.ok) throw new Error(`alpaca ${init.method ?? "GET"} ${path.split("?")[0]} -> ${res.status}: ${text.slice(0, 300)}`);
@@ -83,7 +83,7 @@ export class AlpacaPaperBroker implements Broker {
   private async data(path: string): Promise<any> {
     const url = this.dataBase + path;
     assertDataUrl(url);
-    const res = await fetch(url, { headers: this.headers(), cache: "no-store" });
+    const res = await fetch(url, { headers: this.headers(), cache: "no-store", signal: AbortSignal.timeout(20_000) });
     const text = await res.text();
     if (!res.ok) throw new Error(`alpaca-data ${path.split("?")[0]} -> ${res.status}: ${text.slice(0, 200)}`);
     return JSON.parse(text);

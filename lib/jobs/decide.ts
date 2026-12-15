@@ -196,7 +196,7 @@ async function scoreCandidates(ctx: JobContext, d: string, cfg: PilotConfig, kin
   }
   const items = new Map((await ctx.store.select("news_items", { in: { col: "id", values: [...new Set(todo.map((c) => c.news_item_id))] } })).map((i) => [i.id, i]));
   const model = kind === "triage" ? cfg.triage_model : cfg.thesis_model;
-  const CONC = 8;
+  const CONC = kind === "triage" ? 16 : 8; // Haiku first pass is short; 16 at once halves the wall time
   let i = 0;
   while (i < todo.length) {
     if (timeLeft(ctx, t0) < 15_000) break;

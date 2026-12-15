@@ -10,7 +10,7 @@ const txt = (x: any): string => (typeof x === "string" ? x : x?.["#text"] ?? "")
 let tickerMapCache: { at: number; map: Map<number, string> } | null = null;
 export async function secTickerMap(ua: string): Promise<Map<number, string>> {
   if (tickerMapCache && Date.now() - tickerMapCache.at < 6 * 3_600_000) return tickerMapCache.map;
-  const res = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: { "User-Agent": ua, Accept: "application/json" } });
+  const res = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: { "User-Agent": ua, Accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`sec ticker map ${res.status}`);
   const j: Record<string, { cik_str: number; ticker: string }> = await res.json();
   const map = new Map<number, string>();
@@ -32,7 +32,7 @@ export class EdgarFetcher implements NewsFetcher {
     const seen = new Set<string>();
     for (let start = 0; start < 400; start += 100) {
       const url = `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&company=&dateb=&owner=include&start=${start}&count=100&output=atom`;
-      const res = await fetch(url, { headers: { "User-Agent": this.ua, Accept: "application/atom+xml" } });
+      const res = await fetch(url, { headers: { "User-Agent": this.ua, Accept: "application/atom+xml" }, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`edgar ${res.status}`);
       const body = new TextDecoder("latin1").decode(await res.arrayBuffer());
       const feed = xml.parse(body)?.feed;
@@ -80,13 +80,13 @@ export class EdgarFetcher implements NewsFetcher {
 /** Best-effort: pull the press-release exhibit text (EX-99.1) for an 8-K so the analyst sees substance, not only item numbers. */
 export async function enrichEdgar(item: RawNews, ua: string): Promise<RawNews> {
   try {
-    const idx = await fetch(item.url, { headers: { "User-Agent": ua } });
+    const idx = await fetch(item.url, { headers: { "User-Agent": ua }, signal: AbortSignal.timeout(8_000) });
     if (!idx.ok) return item;
     const html = await idx.text();
     const ex = html.match(/href="(\/Archives\/edgar\/data\/[^"]+\.htm)"[^>]*>[^<]*<\/a><\/td>\s*<td[^>]*>\s*EX-99\.1/i)?.[1] ?? html.match(/<td[^>]*>EX-99\.1<\/td>[\s\S]{0,400}?href="(\/Archives\/edgar\/data\/[^"]+)"/i)?.[1];
     const doc = ex ?? html.match(/href="(\/Archives\/edgar\/data\/[^"]+\.htm)"/i)?.[1];
     if (!doc) return item;
-    const d = await fetch(`https://www.sec.gov${doc}`, { headers: { "User-Agent": ua } });
+    const d = await fetch(`https://www.sec.gov${doc}`, { headers: { "User-Agent": ua }, signal: AbortSignal.timeout(8_000) });
     if (!d.ok) return item;
     const text = stripHtml(await d.text()).slice(0, 5000);
     return { ...item, body: `${item.summary}\n${text}` };
@@ -106,7 +106,7 @@ export class AlpacaNewsFetcher implements NewsFetcher {
     let token: string | undefined;
     for (let page = 0; page < 12; page++) {
       const url = `https://${ALPACA_DATA_HOST}/v1beta1/news?start=${since.toISOString()}&end=${now.toISOString()}&limit=50&sort=desc&include_content=true&exclude_contentless=false${token ? `&page_token=${token}` : ""}`;
-      const res = await fetch(url, { headers: { "APCA-API-KEY-ID": this.keyId, "APCA-API-SECRET-KEY": this.secret } });
+      const res = await fetch(url, { headers: { "APCA-API-KEY-ID": this.keyId, "APCA-API-SECRET-KEY": this.secret }, signal: AbortSignal.timeout(15_000) });
       if (res.status === 403) throw new Error("alpaca news 403: not available on this data plan");
       if (!res.ok) throw new Error(`alpaca news ${res.status}`);
       const j = await res.json();
@@ -148,7 +148,7 @@ export class FinnhubFetcher implements NewsFetcher {
   async fetch(since: Date): Promise<RawNews[]> {
     const out: RawNews[] = [];
     for (const cat of ["general", "merger"]) {
-      const res = await fetch(`https://finnhub.io/api/v1/news?category=${cat}&token=${this.key}`);
+      const res = await fetch(`https://finnhub.io/api/v1/news?category=${cat}&token=${this.key}`, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`finnhub ${cat} ${res.status}`);
       for (const n of await res.json()) {
         const m = this.map(n);
@@ -158,12 +158,12 @@ export class FinnhubFetcher implements NewsFetcher {
     return out;
   }
   async companyNews(symbol: string, from: string, to: string): Promise<RawNews[]> {
-    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${this.key}`);
+    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${this.key}`, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`finnhub company-news ${res.status}`);
     return (await res.json()).map((n: any) => this.map(n)).filter(Boolean).map((m: RawNews) => ({ ...m, tickers: m.tickers.length ? m.tickers : [symbol] }));
   }
   async profileSector(symbol: string): Promise<string | null> {
-    const res = await fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${this.key}`);
+    const res = await fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${this.key}`, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
     const j = await res.json();
     return j?.finnhubIndustry || null;
@@ -174,7 +174,7 @@ export class FinnhubFetcher implements NewsFetcher {
 export class PrNewswireFetcher implements NewsFetcher {
   id = "rss_prnewswire";
   async fetch(since: Date): Promise<RawNews[]> {
-    const res = await fetch("https://www.prnewswire.com/rss/news-releases-list.rss", { headers: { "User-Agent": "AnchorlinePilot/1.0 (paper-trading research)" } });
+    const res = await fetch("https://www.prnewswire.com/rss/news-releases-list.rss", { headers: { "User-Agent": "AnchorlinePilot/1.0 (paper-trading research)" }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`prnewswire ${res.status}`);
     const items = arr<any>(xml.parse(await res.text())?.rss?.channel?.item);
     const out: RawNews[] = [];

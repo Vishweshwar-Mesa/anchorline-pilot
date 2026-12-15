@@ -245,7 +245,8 @@ export async function finalFlattenJob(ctx: JobContext): Promise<JobResult> {
     const out: string[] = [];
     for (const t of await ctx.store.select("trades", { in: { col: "status", values: ["open", "exit_submitted"] } })) {
       if (t.dry_run !== dry) continue;
-      const due = lastDay || (t.planned_exit_mode === "close" && t.planned_exit_date <= d);
+      // "open" exits that were missed (decide ran late or skipped) are caught here the same day, never carried over
+      const due = lastDay || (t.planned_exit_mode === "close" && t.planned_exit_date <= d) || (t.planned_exit_mode === "open" && t.planned_exit_date <= d);
       if (!due) continue;
       const pos = positions.find((p) => p.symbol === t.ticker);
       if (!pos || pos.qty < 1) continue;

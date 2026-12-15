@@ -17,3 +17,5 @@ GitHub had not fired any scheduled run in the first ~16 hours after the repo was
 ## Update 15 Dec 18:10 IST: Vercel Cron chains the morning
 
 GitHub scheduled runs had still not fired by 18:00 IST (zero scheduled runs since the repo was created), so Vercel Cron is the scheduler in practice. Two risks found in the audit: the report cron (14h UTC = 19:30-20:29 IST) can land after the 20:00 IST open, and one decide firing that runs out of time had nothing to continue it. Change: the GET handler chains `decide` -> mail-poll, decide, report (report only if decide finished) and `report` -> decide, report, with a 270 s budget. The report cron is now the backup for both. final-flatten backup moved to 19h UTC (14:00-14:59 ET) so the market-on-close cutoff is never at risk. Revert: restore the single-job loop in `app/api/jobs/[job]/route.ts` and `"0 20 * * 1-5"`.
+
+Later the same day (audit): the handler starts chunks only in the first 180 s and then calls itself again (`?hop=n`, max 6) through `after()`, so one Vercel firing can run decide to the end. Fetch and LLM timeouts keep each chunk well inside 300 s.

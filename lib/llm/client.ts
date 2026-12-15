@@ -40,7 +40,7 @@ export interface LlmProvider {
 export class AnthropicProvider implements LlmProvider {
   private client: Anthropic;
   constructor(apiKey?: string) {
-    this.client = new Anthropic({ apiKey, maxRetries: 2, timeout: 40_000 });
+    this.client = new Anthropic({ apiKey, maxRetries: 1, timeout: 25_000 }) // worst case ~50 s, then the backup: keeps a job chunk inside the 300 s function limit;
   }
   async json<T>(c: JsonCall<T>): Promise<JsonResult<T>> {
     let inTok = 0;
@@ -135,7 +135,7 @@ export class GeminiProvider implements LlmProvider {
       generationConfig: { responseMimeType: "application/json", maxOutputTokens: c.maxTokens ?? 2000, thinkingConfig: { thinkingLevel: "low" }, ...(schemaKey ? { [schemaKey]: c.jsonSchema } : {}) },
     });
     try {
-      const ctl = AbortSignal.timeout(40_000);
+      const ctl = AbortSignal.timeout(25_000);
       const post = (b: object) => this.fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": this.apiKey }, body: JSON.stringify(b), signal: ctl });
       let res = await post(body("responseJsonSchema"));
       if (res.status === 400) res = await post(body(null)); // older API surface without JSON Schema: zod still validates

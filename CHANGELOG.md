@@ -4,6 +4,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed (independent audit of the trading pipeline, 15 Dec)
+- **Decide could not finish in one Vercel Cron call** (estimated 250-300 s against a 240 s loop, and GitHub cron is not firing, so nothing would continue it). Now: Haiku first pass runs 16 calls at a time (was 8); the cron handler only starts a chunk in the first 180 s, then hands over to a fresh invocation of itself (`after()` + self-call with `?hop=n`, at most 6 hops). Idempotent through run keys.
+- **A hung call could push a chunk past the 300 s function limit and leave the job "running" for 10 minutes.** Every feed and broker fetch now has a timeout (8-20 s); Anthropic calls 25 s with 1 retry (was 40 s with 2), Gemini 25 s.
+- **Missed "sell at the open" exits waited a day.** final-flatten now also sends a market-on-close exit for any open-mode exit due today or earlier that was not sent, so no trade overruns its max hold.
+- **Report could say "Quiet day" when decide had not finished** (intent, not outcome). It now says no buy orders are recorded because the decision job has not finished. Guardrail 8.
+- Checked and clean: risk gate, sizing, cash floor, duplicate-order protection, kill switches, rate limits.
+
 ### Fixed (independent audit of email, dashboard and security, 15 Dec)
 - **Sender check: SPF comment spoof closed.** `verifySender` matched `smtp.mailfrom=` anywhere in the SPF clause, including the bracketed comment where Gmail echoes the attacker's envelope address. Comments are now removed first and the domain is read only from the `smtp.mailfrom` property. Guardrail 6. Test: `SPF comment text cannot pass alignment`.
 - **Report could be blocked by spam.** Every ignored email added a line; past 900 words the validator blocked the report with no way to shorten it. The report now lists the latest 5 ignored emails plus a count, and the fixer trims the longest bullet list (headings and non-bullet lines kept, the cut is stated). Guardrail 7 unchanged: the fixed email is re-validated.

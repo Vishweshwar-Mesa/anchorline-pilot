@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { PaperUrlError } from "@/lib/broker/alpaca";
 import { buildContext, runJob, JOBS } from "@/lib/jobs/runtime";
 
@@ -42,18 +42,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ job
  * The report cron is the backup: it finishes decide if needed, then reports. All jobs are idempotent.
  */
 const CHAIN: Record<string, string[]> = { decide: ["mail-poll", "decide", "report"], report: ["decide", "report"] };
-const GET_BUDGET_MS = 270_000; // under maxDuration 300 s
+const START_CHUNK_BEFORE_MS = 180_000; // a chunk is ~50 s plus at most ~60 s for one slow model call: stays under maxDuration 300 s
+const MAX_HOPS = 6; // self-continuation limit per cron firing
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ job: string }> }) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { job } = await params;
   if (!JOBS[job]) return NextResponse.json({ error: "unknown job" }, { status: 404 });
   const t0 = Date.now();
+  const hop = Math.max(0, Math.min(MAX_HOPS, Number(req.nextUrl.searchParams.get("hop") ?? 0) || 0));
   const steps: { job: string; status?: string; done?: boolean }[] = [];
   try {
     for (const j of CHAIN[job] ?? [job]) {
       let last: any = null;
-      for (let i = 0; i < 20 && Date.now() - t0 < GET_BUDGET_MS - 55_000; i++) {
+      for (let i = 0; i < 20 && Date.now() - t0 < START_CHUNK_BEFORE_MS; i++) {
         last = await runJob(j, buildContext());
         if (last.done !== false) break;
         if (last.summary?.reason === "another run is in progress") await new Promise((r) => setTimeout(r, 5_000));
@@ -63,8 +65,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ job:
       if (j === "decide" && job === "decide" && last?.done === false) break;
     }
     const failed = steps.some((x) => x.status === "failed");
+    const unfinished = steps.some((x) => x.done === false) || steps.length < (CHAIN[job] ?? [job]).length;
+    // Hobby crons fire once a day: if the work is not finished, hand over to a fresh invocation of this same
+    // endpoint (new 300 s limit). Jobs are idempotent and locked by run key, so an extra hop is harmless.
+    if (unfinished && !failed && hop < MAX_HOPS) {
+      const next = new URL(req.nextUrl.pathname, req.nextUrl.origin);
+      next.searchParams.set("hop", String(hop + 1));
+      const auth = req.headers.get("authorization") ?? "";
+      after(async () => {
+        await fetch(next, { headers: { authorization: auth }, signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+      });
+    }
     const mine = steps.find((x) => x.job === job);
-    return NextResponse.json({ job, status: mine?.status, done: mine?.done, steps, via: "vercel-cron" }, { status: failed ? 500 : 200 });
+    return NextResponse.json({ job, status: mine?.status, done: mine?.done, steps, hop, via: "vercel-cron" }, { status: failed ? 500 : 200 });
   } catch (e: any) {
     const paper = e instanceof PaperUrlError;
     return NextResponse.json({ job, status: "failed", done: true, steps, error: paper ? e.message : `job crashed: ${String(e?.message ?? e).slice(0, 200)}` }, { status: 500 });

@@ -82,7 +82,8 @@ export async function composeReport(ctx: JobContext, d: string): Promise<{ body:
   if (last?.taken_at) L.push(`Portfolio ${usd(last.equity)} (${pct(ret)} vs $100,000; SPY ${pct(spyRet)} over the same period). Cash ${((Number(last.cash) / Number(last.equity)) * 100).toFixed(1)}%. Figures as of ${fmtIST(last.taken_at)}.`);
   else L.push("Portfolio not measured yet: the first snapshot is taken after the first open. Starting value $100,000.");
   L.push(`Completed trades: ${completed.length} of ${cfg.required_completed_trades}. Open positions: ${open.length}.`);
-  L.push(quiet ? "Quiet day: nothing will be bought at today's open." : `${queuedBuys.length} buy order(s) queued for today's open.`);
+  const decided = decideRun?.status === "ok" || decideRun?.status === "skipped";
+  L.push(!quiet ? `${queuedBuys.length} buy order(s) queued for today's open.` : decided ? "Quiet day: no buy orders were queued for today's open." : "No buy orders recorded: today's decision job has not finished.");
   if (!decideRun || decideRun.status !== "ok") L.push(`Warning: today's decision job status is ${decideRun?.status ?? "NOT RUN"}${decideRun?.error ? ` (${decideRun.error})` : ""}.`);
   L.push("");
   L.push("Bought");
