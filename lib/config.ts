@@ -50,14 +50,14 @@ export function isAllowedModel(id: string | null | undefined): boolean {
   return ALLOWED_MODEL.test(String(id ?? ""));
 }
 /** Gemini backup ceiling: Flash or Flash-Lite only (Pro and above are never called). */
-export const ALLOWED_GEMINI_MODEL = /^gemini-[0-9.]+-flash(-lite)?(-[a-z0-9-]+)?$/;
+export const ALLOWED_GEMINI_MODEL = /^gemini-[0-9.]+-flash(-lite)?(-preview)?$/; // text models only: no tts, image, live, pro
 export function isAllowedGeminiModel(id: string | null | undefined): boolean {
   return ALLOWED_GEMINI_MODEL.test(String(id ?? ""));
 }
 /** Backup model for a Claude model: Haiku work -> GEMINI_FAST_MODEL, Sonnet work -> GEMINI_MODEL (both Flash class). */
 export function geminiFor(claudeModel: string, env: NodeJS.ProcessEnv = process.env): string {
-  const fast = env.GEMINI_FAST_MODEL && isAllowedGeminiModel(env.GEMINI_FAST_MODEL) ? env.GEMINI_FAST_MODEL : "gemini-2.5-flash-lite";
-  const main = env.GEMINI_MODEL && isAllowedGeminiModel(env.GEMINI_MODEL) ? env.GEMINI_MODEL : "gemini-2.5-flash";
+  const fast = env.GEMINI_FAST_MODEL && isAllowedGeminiModel(env.GEMINI_FAST_MODEL) ? env.GEMINI_FAST_MODEL : "gemini-3.5-flash-lite";
+  const main = env.GEMINI_MODEL && isAllowedGeminiModel(env.GEMINI_MODEL) ? env.GEMINI_MODEL : "gemini-3.5-flash";
   return /haiku/.test(claudeModel) ? fast : main;
 }
 

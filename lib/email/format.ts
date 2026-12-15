@@ -48,6 +48,7 @@ export interface OutgoingEmail {
 const SECRET_PATTERNS: [RegExp, string][] = [
   [/sk-ant-[A-Za-z0-9_-]{10,}/, "Anthropic key"],
   [/AIza[0-9A-Za-z_-]{30,}/, "Google API key"],
+  [/\bAQ\.[0-9A-Za-z_.-]{30,}/, "Google API key"],
   [/\b(PK|AK)[A-Z0-9]{16,}\b/, "Alpaca key id"],
   [/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/, "JWT / service key"],
   [/account (number|no\.?)\s*[:#]?\s*[A-Z0-9]{6,}/i, "account number"],

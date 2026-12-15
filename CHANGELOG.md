@@ -4,6 +4,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **Gemini backup tightened and set live.** Allowlist is now plain text Flash models only (`/^gemini-[0-9.]+-flash(-lite)?(-preview)?$/`: no TTS, image, live or Pro). Defaults moved to `gemini-3.5-flash-lite` / `gemini-3.5-flash` because the 2.5 models are no longer available to new keys (found by a live test). Thinking level `low`. Scrubbers also catch the newer Google key format. `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FAST_MODEL` and `FINNHUB_API_KEY` set in Vercel after live checks (Gemini: real analyst prompt via forced fallback, both roles ok; Finnhub: quote, news, profile ok). `.gitignore` ignores `*.tmp.*`.
+  Why: owner asked for Gemini as backup with limits and guardrails; Anthropic stays primary because the brief names it. Revert: `vercel env rm GEMINI_API_KEY production`.
+
 ### Added
 - **Gemini backup LLM** (`GeminiProvider`, `FallbackProvider` in `lib/llm/client.ts`, wired in `lib/jobs/runtime.ts`). Used only when an Anthropic call fails; Flash-class models only; same validation, same spend kill; inert until `GEMINI_API_KEY` is set. Secret scrubbers (CI guard, email validator, log redaction) now also catch Google API keys.
   Why: owner asked to keep Gemini as a backup. Guardrails: 2 (no tools, schema-validated), 10 (spend kill covers backup), 11 (key patterns). Tests: `Gemini backup` in `tests/units.test.ts`. Revert: remove `GEMINI_API_KEY` from Vercel (code then uses Anthropic only).

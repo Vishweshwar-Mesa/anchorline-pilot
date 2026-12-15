@@ -49,6 +49,7 @@ export function redact(s: string | undefined): string | undefined {
   let out = s
     .replace(/sk-ant-[A-Za-z0-9_-]+/g, "[redacted]")
     .replace(/AIza[0-9A-Za-z_-]{30,}/g, "[redacted]")
+    .replace(/\bAQ\.[0-9A-Za-z_.-]{30,}/g, "[redacted]")
     .replace(/\b(PK|AK)[A-Z0-9]{16,}\b/g, "[redacted]")
     .replace(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_.-]+/g, "[redacted]")
     .replace(/token=[A-Za-z0-9]+/g, "token=[redacted]");

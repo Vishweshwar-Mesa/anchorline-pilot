@@ -132,7 +132,7 @@ export class GeminiProvider implements LlmProvider {
     const body = (schemaKey: "responseJsonSchema" | null) => ({
       systemInstruction: { parts: [{ text: c.system }] },
       contents: [{ role: "user", parts: [{ text: c.user }] }],
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: c.maxTokens ?? 2000, ...(schemaKey ? { [schemaKey]: c.jsonSchema } : {}) },
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: c.maxTokens ?? 2000, thinkingConfig: { thinkingLevel: "low" }, ...(schemaKey ? { [schemaKey]: c.jsonSchema } : {}) },
     });
     try {
       const ctl = AbortSignal.timeout(40_000);

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const patterns = [
   [/sk-ant-[A-Za-z0-9_-]{20,}/, "Anthropic key"],
   [/AIza[0-9A-Za-z_-]{35}/, "Google API key"],
+  [/\bAQ\.[0-9A-Za-z_.-]{40,}/, "Google API key"],
   [/\bPK[A-Z0-9]{18,}\b/, "Alpaca key id"],
   [/eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/, "JWT"],
   [/postgres(ql)?:\/\/[^:\s]+:[^@\s]{8,}@[a-z0-9.-]+neon\.tech/, "Neon connection string with password"],
