@@ -1,6 +1,6 @@
 # Deployment
 
-Hosting: Vercel (Hobby), production URL https://anchorline-pilot-liard.vercel.app. Database: Neon Postgres (free). Scheduler: GitHub Actions. CI: `.github/workflows/ci.yml`.
+Hosting: Vercel (Hobby), production URL https://anchorline-pilot-vish.vercel.app. Database: Neon Postgres (free). Scheduler: GitHub Actions. CI: `.github/workflows/ci.yml`.
 
 ## First deploy
 

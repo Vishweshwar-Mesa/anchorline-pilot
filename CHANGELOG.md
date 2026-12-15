@@ -5,6 +5,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- Production address is now https://anchorline-pilot-vish.vercel.app (owner's choice; the Vercel-generated `-liard` address still works). GitHub secret `JOB_BASE_URL` and Vercel `DASHBOARD_URL` point to it. Revert: set both back to the `-liard` address.
+
+### Changed
 - **Gemini backup tightened and set live.** Allowlist is now plain text Flash models only (`/^gemini-[0-9.]+-flash(-lite)?(-preview)?$/`: no TTS, image, live or Pro). Defaults moved to `gemini-3.5-flash-lite` / `gemini-3.5-flash` because the 2.5 models are no longer available to new keys (found by a live test). Thinking level `low`. Scrubbers also catch the newer Google key format. `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FAST_MODEL` and `FINNHUB_API_KEY` set in Vercel after live checks (Gemini: real analyst prompt via forced fallback, both roles ok; Finnhub: quote, news, profile ok). `.gitignore` ignores `*.tmp.*`.
   Why: owner asked for Gemini as backup with limits and guardrails; Anthropic stays primary because the brief names it. Revert: `vercel env rm GEMINI_API_KEY production`.
 
