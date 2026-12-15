@@ -37,6 +37,14 @@ Human gate: Karthik reads the report and changes conditions by email. There is n
 
 ## Open items (ASSUMED or not yet done)
 
+Audit 15 Dec 18:15 IST, not yet fixed (lower risk, left for after today's live run):
+- `runOnce` reclaims a partial/failed/stale run with read-then-update, not a conditional update: two callers at once could both run `placeEntries` (unique candidate index stops double buys, but the 6/day cap and cash floor are counted per run). Fix: conditional `UPDATE ... WHERE status IN (...) RETURNING`.
+- `lib/jobs/mail.ts`: if processing a verified email throws after the config insert, the email stays "received" and is never retried or acked; a failed ack is never retried; the ack describes the requested format change, not the stored one.
+- Public `/karthik` shows `applied_by` (Karthik's address) and raw SMTP error text; `errMsg` could show a database host name.
+- Dashboard loaders read large tables (up to 20,000 llm_calls rows); now cached 30 s, but should aggregate in SQL.
+- 20 completed trades is unlikely with max 6 entries a day and a 3-day hold (shadow run: 1 qualifying order). Karthik can shorten the hold by email (`max_hold_days: 1`); `max_open_positions` is not email-changeable.
+- GitHub scheduled runs have never fired; Vercel Cron (with self-continuation) is the scheduler in practice.
+
 1. **Late start.** The build ran into 15 Dec IST, after the 13 Dec deadline; 14 Dec was missed. The first possible trading run is decide at 18:45 IST on 15 Dec, so at most 4 trading days remain. Reaching 20 completed trades with a 3-day hold is unlikely without invented reasons, which the system will not do. The pace controller lowers min_score (floor 0.50) but never invents trades.
 2. **ASSUMED: holding rule.** Entry day is day 1; sell at the open of day 3; anything past 18 Dec closes at the 18 Dec close (ADR 0007).
 3. **ASSUMED: "9.9% after drift trimmed".** Read as: 9.9% is inside the 10% cap and is not trimmed; above the cap it is trimmed to 80% of the cap (ADR 0007).
