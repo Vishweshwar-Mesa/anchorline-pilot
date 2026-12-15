@@ -1,6 +1,7 @@
 import { STARTING_EQUITY, defaultConfig, readEnv, PilotConfig } from "../config";
 import { PostgresStore } from "../store/postgres";
 import { Row, Store } from "../store/types";
+import { category } from "../jobs/report";
 
 /**
  * Dashboard reads. Server-only (service role). Every number shown comes from a table in
@@ -250,6 +251,50 @@ export async function loadKarthik() {
     const runs = await s.select("job_runs", { order: { col: "started_at", asc: false }, limit: 500 });
     const loopHealth = await s.getState<{ status: string; detail: string }>("loop_health");
     const breaches = (await s.getState<{ date?: string; breaches?: string[]; warnings?: string[]; at?: string }>("reconciler_breaches")) ?? null;
+    // ---- visual-data additions (all from stored rows; nothing estimated)
+    const decideState = candDate ? await s.getState<any>(`decide_state:${candDate}`) : null;
+    const ds = decideState?.summary ?? {};
+    const live = trades.filter((t) => !t.dry_run);
+    const dayTrades = live.filter((t) => t.entry_date === candDate || String(t.created_at ?? "").slice(0, 10) === candDate);
+    const funnel = candDate
+      ? [
+          { stage: "News items read", value: n(ds.candidates?.items) },
+          { stage: "Linked to a US stock", value: n(ds.candidates?.candidates) ?? cands.length },
+          { stage: "Passed the market screen", value: cands.filter((c) => c.status !== "prefilter_rejected").length },
+          { stage: "Scored by the model", value: n(ds.triage?.scored) },
+          { stage: "Full analysis (Sonnet)", value: n(ds.thesis?.scored) },
+          { stage: "Passed every rule", value: cands.filter((c) => c.status === "accepted").length },
+          { stage: "Bought (filled)", value: dayTrades.filter((t) => t.entry_filled_at).length },
+        ]
+      : [];
+    const reasonCounts = new Map<string, number>();
+    for (const c of cands) if (["rejected", "prefilter_rejected", "unsure", "error"].includes(c.status)) {
+      const k = category(c.reject_reason ?? (c.status === "unsure" ? "unsure" : null));
+      reasonCounts.set(k, (reasonCounts.get(k) ?? 0) + 1);
+    }
+    const reasons = [...reasonCounts.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+    const family = (m: string) => (/haiku/.test(m) ? "Haiku (first pass)" : /sonnet/.test(m) ? "Sonnet (full analysis)" : /gemini/.test(m) ? "Gemini (backup)" : "Other");
+    const costByDay = new Map<string, Record<string, number>>();
+    for (const c of costDays) {
+      const row = costByDay.get(c.date) ?? {};
+      row[family(c.model)] = (row[family(c.model)] ?? 0) + c.cost;
+      costByDay.set(c.date, row);
+    }
+    const costSeries = [...costByDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, v]) => ({ date, ...v })) as ({ date: string } & Record<string, number>)[];
+    const totalCost = costDays.reduce((a, c) => a + c.cost, 0);
+    const totalCalls = costDays.reduce((a, c) => a + c.calls, 0);
+    const placed = live.filter((t) => !["planned"].includes(t.status)).length;
+    const costStats = { totalCost, totalCalls, costPerCall: totalCalls ? totalCost / totalCalls : null, costPerTrade: placed ? totalCost / placed : null, placed, days: costByDay.size };
+    const dayOf = (v: unknown) => { const t = new Date(v as string); return isNaN(t.getTime()) ? String(v).slice(0, 10) : t.toISOString().slice(0, 10); };
+    const jobDays = [...new Set(runs.map((r) => dayOf(r.started_at)))].sort().slice(-7);
+    const jobGrid = JOB_NAMES.map((job) => ({
+      job,
+      days: jobDays.map((day) => {
+        const mine = runs.filter((r) => r.job === job && dayOf(r.started_at) === day);
+        const status = mine.some((r) => r.status === "failed") && !mine.some((r) => r.status === "ok") ? "failed" : mine.some((r) => r.status === "ok") ? "ok" : mine.some((r) => r.status === "partial" || r.status === "running") ? "partial" : mine.length ? String(mine[0].status) : "none";
+        return { day, status, runs: mine.length };
+      }),
+    }));
     const halts: string[] = [];
     if (cfg.halt_new_entries) halts.push("New entries halted by Karthik's condition");
     if (cfg.flatten_all) halts.push("Flatten all: every position is being sold");
@@ -281,6 +326,12 @@ export async function loadKarthik() {
       emails,
       outbound,
       jobs: jobHealth(runs, Date.now()),
+      funnel,
+      reasons,
+      costSeries,
+      costStats,
+      jobDays,
+      jobGrid,
       loopHealth: loopHealth ?? null,
       breaches,
       halts,
@@ -323,6 +374,7 @@ export async function loadFamily() {
       cash: sum.cash == null ? null : sum.cash * share,
       positionsAt: positions.takenAt,
       sentences: sentences.slice(0, 20),
+      curve: sum.curve.map((p) => ({ t: p.t, label: p.label, date: p.date, value: p.equity == null ? null : Number(p.equity) * share })),
       lastUpdated: sum.lastUpdated,
     };
   });
@@ -349,7 +401,8 @@ export async function loadOwner() {
     if (cfg.halt_new_entries || cfg.flatten_all || cfg.end_pilot_early || breaches.length) parts.push("New buying is currently halted.");
     const failed = health.filter((h) => h.last_status === "failed");
     if (failed.length) parts.push(`System note: the last ${failed.map((f) => f.job).join(", ")} run failed.`);
-    return { summary: sum, paragraph: parts.join(" "), cfg };
+    const positions = await latestPositions(s);
+    return { summary: sum, paragraph: parts.join(" "), cfg, positions: positions.rows.map((p) => ({ ticker: String(p.ticker), value: Number(p.market_value) })) };
   });
 }
 export type OwnerData = Extract<Awaited<ReturnType<typeof loadOwner>>, { ok: true }>["data"];

@@ -1,6 +1,7 @@
 import { loadKarthik, KarthikData } from "@/lib/dashboard/data";
 import { Delta, fmtIst, fmtNum, fmtPct, fmtUsd } from "../components/format";
-import { LineChart } from "../components/LineChart";
+import { Bullet, Dumbbell, HBars, LineChart, StackedBars } from "../components/charts";
+import { Sparkline, SplitBar } from "../components/spark";
 import { Card, Expand, Kpi, LoadError, TableWrap, TopBar, staleText } from "../components/ui";
 
 export const dynamic = "force-dynamic";
@@ -43,48 +44,42 @@ export default async function KarthikPage() {
         </div>
         <Halts d={d} />
         <div className="grid" style={{ marginBottom: 16 }}>
-          <Kpi label="Portfolio value" value={<span className="num">{fmtUsd(s.equity)}</span>} note={s.equity == null ? "no snapshot recorded yet" : `cash ${fmtUsd(s.cash)}`} />
-          <Kpi label="Return vs $100,000" value={<Delta value={s.returnPct} unknownReason="no snapshot yet" />} />
-          <Kpi label="Return vs SPY" value={<Delta value={s.vsSpyPct} unknownReason="SPY baseline not recorded yet" />} note={s.spyReturnPct == null ? "SPY: -" : `SPY ${fmtPct(s.spyReturnPct)}`} />
-          <Kpi label="Cash" value={<span className="num">{s.cashPct == null ? "-" : `${s.cashPct.toFixed(1)}%`}</span>} note={`floor ${d.cfg.cash_reserve_pct}%`} />
-          <Kpi label="Completed trades" value={<span className="num">{s.completed} of {s.required}</span>} note={`${s.openCount} open`} />
-          <Kpi label="LLM cost today" value={<span className="num">{fmtUsd(d.spendToday)}</span>} note={`US date ${d.today}`} />
+          <Kpi label="Portfolio value" value={<span className="num">{fmtUsd(s.equity)}</span>} note={<>{s.equity == null ? "first snapshot after the US open" : `cash ${fmtUsd(s.cash)}`}<Sparkline values={s.curve.map((p) => p.equity)} /></>} />
+          <Kpi label="Return vs SPY" value={<Delta value={s.vsSpyPct} unknownReason="after the first close" />} note={<>{`you ${fmtPct(s.returnPct)} · SPY ${fmtPct(s.spyReturnPct)}`}<Sparkline values={s.curve.map((p) => (p.spyPct == null ? null : p.portfolioPct - p.spyPct))} slot={2} /></>} />
+          <Kpi label="Trades completed" value={<span className="num">{s.completed}<span className="muted small"> / {s.required}</span></span>} note={<><div className="scorebar" style={{ marginTop: 6 }} aria-hidden="true"><span style={{ width: `${Math.min(100, (s.completed / Math.max(1, s.required)) * 100)}%` }} /></div>{s.openCount} open{s.winRate != null ? ` · ${s.winRate.toFixed(0)}% beat SPY` : ""}</>} />
+          <Kpi label="Cash" value={<span className="num">{s.cashPct == null ? "-" : `${s.cashPct.toFixed(1)}%`}</span>} note={`floor ${d.cfg.cash_reserve_pct}% · cap ${d.cfg.max_position_pct}% a stock`} />
+          <Kpi label="Model cost today" value={<span className="num">{fmtUsd(d.spendToday)}</span>} note={<>{`kill at ${fmtUsd(d.cfg.daily_llm_kill_usd)}`}<Sparkline values={d.costSeries.map((c) => Object.entries(c).filter(([k]) => k !== "date").reduce((a, [, v]) => a + Number(v), 0))} slot={3} /></>} />
+          <Kpi label="Today's ideas" value={<span className="num">{d.candAccepted}<span className="muted small"> of {fmtNum(d.candTotal)}</span></span>} note={d.candDate ? `passed every rule, US ${d.candDate}` : "first run 18:43 IST"} />
         </div>
         <div className="grid">
-          <Card title="Equity curve vs SPY" id="curve" span="col-8" stale={stale} empty={s.curve.length < 2 ? "No data yet. The first equity snapshot is taken after the US open (20:30 IST)." : false}>
-            <LineChart
-              title="Portfolio return versus SPY return since the pilot baseline, in percent"
-              series={[
-                { name: "Portfolio", points: s.curve.map((p) => ({ x: p.t, y: p.portfolioPct, label: `${p.date} ${p.label}` })) },
-                { name: "SPY", dashed: true, points: s.curve.map((p) => ({ x: p.t, y: p.spyPct })) },
-              ]}
-            />
+          <Card title="Portfolio vs SPY" id="curve" span="col-8" stale={stale} empty={s.curve.length < 2 ? "No line yet: the first equity snapshot is taken after the US open (about 20:33 IST). Until then the start value is $100,000." : false}>
+            <p className="card-sub">Return since the $100,000 start, in percent. SPY is the S&amp;P 500 fund over the same time.</p>
+            <LineChart title="Portfolio return versus SPY return since the pilot baseline, in percent" series={[
+              { name: "Portfolio", slot: 1, points: s.curve.map((p) => ({ x: p.t, y: p.portfolioPct, note: fmtUsd(p.equity) })) },
+              { name: "SPY", slot: 2, dashed: true, points: s.curve.map((p) => ({ x: p.t, y: p.spyPct })) },
+            ]} />
             <Expand summary="Show the numbers as a table">
               <TableWrap caption="Equity snapshots">
                 <thead><tr><th>Time</th><th>Label</th><th className="r">Equity</th><th className="r">Portfolio</th><th className="r">SPY</th></tr></thead>
-                <tbody>
-                  {s.curve.map((p) => (
-                    <tr key={p.t + p.label}><td className="nowrap">{p.label === "baseline" ? `${p.date} close` : fmtIst(p.t)}</td><td>{p.label}</td><td className="r">{fmtUsd(p.equity)}</td><td className="r"><Delta value={p.portfolioPct} /></td><td className="r"><Delta value={p.spyPct} unknownReason="SPY price not recorded" /></td></tr>
-                  ))}
-                </tbody>
+                <tbody>{s.curve.map((p) => <tr key={p.t + p.label}><td className="nowrap">{p.label === "baseline" ? `${p.date} close` : fmtIst(p.t)}</td><td>{p.label}</td><td className="r">{fmtUsd(p.equity)}</td><td className="r"><Delta value={p.portfolioPct} /></td><td className="r"><Delta value={p.spyPct} unknownReason="SPY price not recorded" /></td></tr>)}</tbody>
               </TableWrap>
             </Expand>
           </Card>
-          <Card title="Positions" id="positions" span="col-4" empty={d.positions.rows.length ? false : "No open positions."} aside={<span className="xsmall muted">{d.positions.takenAt ? `as of ${fmtIst(d.positions.takenAt)}` : ""}</span>}>
-            <TableWrap caption="Positions from the latest broker snapshot">
-              <thead><tr><th>Ticker</th><th className="r">Qty</th><th className="r">Value</th><th className="r">% equity</th></tr></thead>
-              <tbody>
-                {d.positions.rows.map((p) => (
-                  <tr key={p.ticker}><td className="mono">{p.ticker}</td><td className="r">{fmtNum(Number(p.qty))}</td><td className="r">{fmtUsd(Number(p.market_value))}</td><td className="r">{Number(p.pct_of_equity) > d.cfg.max_position_pct ? <span className="chip bad">{Number(p.pct_of_equity).toFixed(2)}% over cap</span> : `${Number(p.pct_of_equity).toFixed(2)}%`}</td></tr>
-                ))}
-              </tbody>
-            </TableWrap>
+          <Card title="Today's pipeline" id="funnel" span="col-4" empty={d.funnel.length ? false : "No decision run yet. The first one is at 18:43 IST."} aside={d.candDate ? <span className="xsmall muted">US {d.candDate}</span> : null}>
+            <p className="card-sub">From every news item read to the orders that filled. Each step is a rule in code.</p>
+            <HBars title="Pipeline funnel for the latest trading day" rows={d.funnel.map((f) => ({ label: f.stage, value: f.value }))} />
           </Card>
 
-          <TradeLedger d={d} />
-          <Rejected d={d} />
+          <TradeCards d={d} />
+
+          <Card title="Why ideas were not traded" id="reasons" span="col-6" empty={d.reasons.length ? false : "Nothing rejected yet."} aside={d.candDate ? <span className="xsmall muted">US {d.candDate}</span> : null}>
+            <p className="card-sub">Every rejected idea has one recorded reason. Hover a bar for the count.</p>
+            <HBars title="Rejected candidates by reason" rows={d.reasons.slice(0, 10).map((r) => ({ label: r.label, value: r.count }))} />
+            <Rejected d={d} />
+          </Card>
           <Trust d={d} />
           <Costs d={d} />
+          <Positions d={d} />
           <Conditions d={d} />
           <Emails d={d} />
           <Health d={d} />
@@ -104,9 +99,55 @@ function Halts({ d }: { d: KarthikData }) {
   );
 }
 
+function Positions({ d }: { d: KarthikData }) {
+  const invested = d.positions.rows.reduce((a: number, p: any) => a + Number(p.market_value || 0), 0);
+  return (
+    <Card title="Holdings" id="positions" span="col-4" aside={<span className="xsmall muted">{d.positions.takenAt ? `as of ${fmtIst(d.positions.takenAt)}` : ""}</span>}>
+      <SplitBar parts={[{ label: "Invested", value: invested, slot: 1 }, { label: "Cash", value: d.summary.cash ?? (invested ? 0 : 100_000), slot: 3 }]} />
+      {d.positions.rows.length ? (
+        <>
+          <HBars title="Position size as percent of the portfolio" max={Math.max(d.cfg.max_position_pct, ...d.positions.rows.map((p: any) => Number(p.pct_of_equity)))} valueLabel={(v) => `${v.toFixed(2)}%`} rows={d.positions.rows.map((p: any) => ({ label: p.ticker, value: Number(p.pct_of_equity), note: `${fmtNum(Number(p.qty))} shares, ${fmtUsd(Number(p.market_value))}${Number(p.pct_of_equity) > d.cfg.max_position_pct ? " - OVER CAP" : ""}` }))} />
+          <p className="xsmall muted" style={{ marginTop: 6 }}>Cap {d.cfg.max_position_pct}% per stock. Bars are scaled to the cap.</p>
+        </>
+      ) : <div className="state">No open positions.</div>}
+    </Card>
+  );
+}
+
+function TradeCards({ d }: { d: KarthikData }) {
+  const shown = d.trades.slice(0, 12);
+  return (
+    <Card title="Trades and their reasons" id="trades" empty={d.trades.length ? false : "No trades yet. The first decision run is at 18:43 IST; buys fill at the 20:00 IST open."} aside={<span className="xsmall muted">{d.trades.length} trades, newest first</span>}>
+      <div className="tradecards">
+        {shown.map((t) => {
+          const checks: { pass: boolean }[] = t.gate_result?.checks ?? [];
+          const passed = checks.filter((c) => c.pass).length;
+          const closed = t.status === "closed";
+          return (
+            <article key={t.id} className="tcard" aria-label={`${t.ticker} trade`}>
+              <div className="tcard-top">
+                <span className="tcard-ticker mono" style={{ fontSize: "var(--fs-20)" }}>{t.ticker}</span>
+                <span className={`chip ${closed ? (Number(t.excess_return_pct) > 0 ? "good" : "bad") : t.status === "not_filled" || t.status === "rejected" ? "bad" : ""}`}>{STATUS_LABEL[t.status] ?? t.status}{t.dry_run ? " (dry run)" : ""}</span>
+              </div>
+              <div className="tcard-head">{t.headline}</div>
+              <div className="tcard-meta"><span>{t.source_id}</span><span>·</span><span>news {fmtIst(t.news_published_at)}</span><span>·</span><a href={t.source_url} target="_blank" rel="noopener noreferrer">source<span className="sr-only"> (opens in a new tab)</span></a></div>
+              <div className="xsmall muted">Score {Number(t.score).toFixed(3)} (line = minimum {d.cfg.min_score})</div>
+              <div className="scorebar" aria-hidden="true"><span style={{ width: `${Math.min(100, Number(t.score) * 100)}%` }} /><i style={{ left: `${d.cfg.min_score * 100}%` }} /></div>
+              <div className="tcard-meta"><span>{passed}/{checks.length} rules passed</span><span>·</span><span>{t.target_qty ?? t.qty} shares planned</span><span>·</span><span>sell by {t.planned_exit_date ?? "-"}</span></div>
+              {closed ? <div className="small">Result <Delta value={Number(t.pnl_usd)} kind="usd" /> (<Delta value={Number(t.return_pct)} />), vs SPY {fmtPct(t.excess_return_pct == null ? null : Number(t.excess_return_pct))}{t.exit_reason ? `, exit: ${t.exit_reason}` : ""}</div> : null}
+              <Expand summary="Full written reason"><div className="reason">{t.reason}</div></Expand>
+            </article>
+          );
+        })}
+      </div>
+      <Expand summary="Full trade ledger: every order, fill and rule check"><TradeLedger d={d} /></Expand>
+    </Card>
+  );
+}
+
 function TradeLedger({ d }: { d: KarthikData }) {
   return (
-    <Card title="Trade ledger" id="ledger" empty={d.trades.length ? false : "No trades yet. The first run is at 18:45 IST."} aside={<span className="xsmall muted">{d.trades.length} trades, newest first</span>}>
+    <>
       <TableWrap caption="Every trade with its written reason, news, score, gate result, orders, fills and result">
         <thead>
           <tr><th>Time</th><th>Ticker</th><th>Side / status</th><th>Reason and news</th><th>Source</th><th className="r">Score</th><th className="r">Trust used</th><th>Gate</th><th>Orders and fills</th><th className="r">P&amp;L</th></tr>
@@ -147,13 +188,13 @@ function TradeLedger({ d }: { d: KarthikData }) {
           })}
         </tbody>
       </TableWrap>
-    </Card>
+    </>
   );
 }
 
 function Rejected({ d }: { d: KarthikData }) {
   return (
-    <Card title="Rejected candidates" id="rejected" empty={d.rejected.length ? false : d.candDate ? "No rejected candidates for the latest day." : "No candidates yet. The first decision run is at 18:45 IST."} aside={<span className="xsmall muted">{d.candDate ? `US date ${d.candDate}: ${d.candTotal} checked, ${d.candAccepted} passed every rule` : ""}</span>}>
+    <Expand summary={`Show the ${d.rejected.length} highest-scoring rejected ideas with their news`}>
       <TableWrap caption="Candidates that were not traded, with the recorded reason">
         <thead><tr><th>Ticker</th><th>Status</th><th>News</th><th className="r">Score</th><th>Reason not traded</th></tr></thead>
         <tbody>
@@ -168,7 +209,7 @@ function Rejected({ d }: { d: KarthikData }) {
           ))}
         </tbody>
       </TableWrap>
-    </Card>
+    </Expand>
   );
 }
 
@@ -178,6 +219,8 @@ function Trust({ d }: { d: KarthikData }) {
   return (
     <Card title="Source trust and learning" id="trust" span="col-6" aside={lh ? <span className={`chip ${lh.status === "failing" ? "bad" : lh.status === "ok" ? "good" : ""}`}>loop {lh.status.replace("_", " ")}</span> : <span className="chip">loop not run yet</span>}>
       <p className="xsmall muted">trust = (prior x 6 + wins) / (6 + trades). A win beats SPY over the same holding period. Below 0.30 a source is ignored for entries. {lh?.detail ?? ""}</p>
+      <Dumbbell title="Source trust: starting value to current value" floor={0.3} rows={d.sources.map((x: any) => ({ label: x.name, from: Number(x.prior_trust), to: Number(x.trust), note: `${x.n} trades, ${x.wins} wins` }))} />
+      <Expand summary="Show trust and feed status as a table">
       <TableWrap caption="Current trust per source">
         <thead><tr><th>Source</th><th className="r">Prior</th><th className="r">Trust</th><th className="r">Trades</th><th className="r">Wins</th><th>Last fetch</th></tr></thead>
         <tbody>
@@ -186,6 +229,7 @@ function Trust({ d }: { d: KarthikData }) {
           ))}
         </tbody>
       </TableWrap>
+      </Expand>
       <h3 style={{ marginTop: 12 }}>Trust changes</h3>
       {hist.length ? (
         <TableWrap caption="Every trust change (text alternative to a chart)">
@@ -204,11 +248,19 @@ function Costs({ d }: { d: KarthikData }) {
   return (
     <Card title="Daily running cost" id="cost" span="col-6">
       <p className="small">Today (US date {d.today}): <b className="num">{fmtUsd(d.spendToday)}</b> of model spend. {level === "bad" ? "Kill threshold reached: model calls are halted, exits still run." : level === "warn" ? "Alert threshold reached." : "Below the alert threshold."}</p>
-      <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={d.cfg.daily_llm_kill_usd} aria-valuenow={Number(d.spendToday.toFixed(4))} aria-label="Model spend today against the kill threshold">
-        <div className={`meter-fill ${level}`} style={{ width: pctOf(d.spendToday) }} />
-        <div className="meter-mark" style={{ left: pctOf(d.cfg.daily_llm_alert_usd) }}><span>alert {fmtUsd(d.cfg.daily_llm_alert_usd)}</span></div>
-        <div className="meter-mark" style={{ left: pctOf(d.cfg.daily_llm_kill_usd) }}><span>kill {fmtUsd(d.cfg.daily_llm_kill_usd)}</span></div>
+      <Bullet value={d.spendToday} alert={d.cfg.daily_llm_alert_usd} kill={d.cfg.daily_llm_kill_usd} label="Model spend today against the alert and kill limits" />
+      <div className="stat-row">
+        <div className="stat"><div className="k">Total so far</div><div className="v">{fmtUsd(d.costStats.totalCost)}</div></div>
+        <div className="stat"><div className="k">Model calls</div><div className="v">{fmtNum(d.costStats.totalCalls)}</div></div>
+        <div className="stat"><div className="k">Per call</div><div className="v">{d.costStats.costPerCall == null ? "-" : `$${d.costStats.costPerCall.toFixed(4)}`}</div></div>
+        <div className="stat"><div className="k">Per trade placed</div><div className="v">{d.costStats.costPerTrade == null ? "-" : fmtUsd(d.costStats.costPerTrade)}</div></div>
       </div>
+      {d.costSeries.length ? (
+        <div style={{ marginTop: 12 }}>
+          <StackedBars title="Model spend per US day by model family" rows={d.costSeries} keys={([{ key: "Haiku (first pass)", slot: 1 }, { key: "Sonnet (full analysis)", slot: 2 }, { key: "Gemini (backup)", slot: 3 }] as { key: string; slot: 1 | 2 | 3 }[]).filter((k) => d.costSeries.some((r) => Number((r as any)[k.key] ?? 0) > 0))} refLines={[{ value: d.cfg.daily_llm_alert_usd, label: "alert" }]} />
+        </div>
+      ) : null}
+      <Expand summary="Show spend per day and model as a table">
       {d.costDays.length ? (
         <TableWrap caption="Model spend per day and model. Data feeds and hosting are on free tiers: $0.00.">
           <thead><tr><th>US date</th><th>Model</th><th className="r">Calls</th><th className="r">Tokens in</th><th className="r">Tokens out</th><th className="r">Cost</th></tr></thead>
@@ -218,6 +270,7 @@ function Costs({ d }: { d: KarthikData }) {
           </tbody>
         </TableWrap>
       ) : <div className="state">No model calls recorded yet.</div>}
+      </Expand>
     </Card>
   );
 }
@@ -272,6 +325,17 @@ function Health({ d }: { d: KarthikData }) {
   const b = d.breaches;
   return (
     <Card title="System health" id="health">
+      {d.jobDays.length ? (
+        <div className="jobgrid" style={{ ["--days" as any]: d.jobDays.length, marginBottom: 12 }} role="table" aria-label="Job runs per day, UTC dates">
+          <div className="row" role="row"><span role="columnheader">Job</span>{d.jobDays.map((day) => <span key={day} role="columnheader" className="muted">{day.slice(5)}</span>)}</div>
+          {d.jobGrid.map((r) => (
+            <div key={r.job} className="row" role="row">
+              <span role="rowheader" className="mono">{r.job}</span>
+              {r.days.map((c) => <span key={c.day} role="cell" className={`cell ${c.status}`} title={`${r.job} on ${c.day}: ${c.status}, ${c.runs} run(s)`}>{c.status === "ok" ? "✓ ok" : c.status === "failed" ? "✕ fail" : c.status === "none" ? "-" : `! ${c.status}`}</span>)}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="jobs">
         {d.jobs.map((j) => (
           <div key={j.job} className="job">

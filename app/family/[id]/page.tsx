@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { loadFamily } from "@/lib/dashboard/data";
 import { Delta, fmtIst, fmtUsd } from "../../components/format";
-import { Card, Kpi, LoadError, TableWrap, TopBar, staleText } from "../../components/ui";
+import { HBars, LineChart } from "../../components/charts";
+import { SplitBar } from "../../components/spark";
+import { Card, Expand, Kpi, LoadError, TableWrap, TopBar, staleText } from "../../components/ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Family 07 - Anchorline Capital pilot" };
@@ -35,11 +37,22 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
           <Kpi span="col-4" big label="Kept as cash" value={<span className="num">{fmtUsd(f.cash)}</span>} note={`as of ${fmtIst(f.asOf)}`} />
         </div>
         <div className="grid">
-          <Card title="What your share holds" span="col-6" stale={staleText(f.positionsAt)} empty={f.holdings.length ? false : "Nothing is held right now. Your share is all in cash."}>
+          <Card title="Your share over time" span="col-12" empty={f.curve.filter((p) => p.value != null).length < 2 ? `The line starts after the first US market day. Your share started at ${fmtUsd(f.startValue)}.` : false}>
+            <LineChart title="Value of the family share in US dollars" unit="usd" zeroLine={false} height={200} series={[{ name: "Your share", slot: 1, points: f.curve.filter((p) => p.value != null).map((p) => ({ x: p.t, y: p.value as number })) }]} />
+          </Card>
+          <Card title="What your share holds" span="col-6" stale={staleText(f.positionsAt)}>
+            <SplitBar parts={[{ label: "In companies", value: f.holdings.reduce((a, h) => a + (Number.isFinite(h.value) ? h.value : 0), 0), slot: 1 }, { label: "Cash", value: f.cash ?? f.startValue, slot: 3 }]} />
+            {f.holdings.length ? (
+              <>
+                <HBars title="Your part of each holding in dollars" valueLabel={(v) => fmtUsd(v)} rows={f.holdings.map((h) => ({ label: h.ticker, value: h.value }))} />
+                <Expand summary="Show as a table">
             <TableWrap caption="Your share of each holding">
               <thead><tr><th>Company</th><th className="r">Your part</th></tr></thead>
               <tbody>{f.holdings.map((h) => <tr key={h.ticker}><td className="mono">{h.ticker}</td><td className="r">{fmtUsd(h.value)}</td></tr>)}</tbody>
             </TableWrap>
+                </Expand>
+              </>
+            ) : <div className="state">Nothing is held right now. Your share is all in cash.</div>}
           </Card>
           <Card title="What we did this week" span="col-6" empty={f.sentences.length ? false : "Nothing yet this week. When we buy or sell, it will be explained here in plain words."}>
             <ul className="list">{f.sentences.map((x, i) => <li key={i}><span className="xsmall muted">{fmtIst(x.t)}</span><br />{x.text}</li>)}</ul>

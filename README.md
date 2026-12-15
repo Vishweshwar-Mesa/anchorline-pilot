@@ -12,7 +12,7 @@ Pilot window: 14 to 18 Dec 2026 (US trading days). Outside the window, and whene
 |---|---|---|
 | `/karthik` | Investment head | Portfolio vs SPY, every trade with its reason and source, what was rejected and why, conditions, emails, costs, job health |
 | `/family/07` | One of the 14 families | Their share of the result in plain words |
-| `/owner` | System owner | Feeds, jobs, LLM spend, kill switches, the learning loop, reconciler breaches |
+| `/owner` | Mr Anand (owner) | Simple summary: four numbers, portfolio vs SPY chart, cash vs invested, one plain paragraph. Feeds, jobs, LLM spend and the learning loop are on `/karthik` |
 | `/demo` | Anyone | A fixture walkthrough that works without a database |
 | `/api/health` | Monitoring | 200 when the DB and the last jobs are healthy, 503 otherwise |
 

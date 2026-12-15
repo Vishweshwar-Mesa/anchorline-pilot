@@ -6,13 +6,13 @@ Read this and the whole [CHANGELOG.md](../CHANGELOG.md) before touching anything
 
 An automated, news-driven paper-trading pilot for Anchorline Capital, a family office in Coimbatore serving 14 families. The investment head (Karthik) gets an evening report before every US open and can change conditions by email. Paper money only ($100,000 in an Alpaca paper account). Pilot window: Mon 14 to Fri 18 Dec 2026 (US trading days). Target: at least 20 completed trades, each with a written reason, a source URL and a timestamp, and never an invented reason.
 
-## Status (15 Dec 2026, 16:50 IST)
+## Status (15 Dec 2026, 18:00 IST)
 
 | Area | State |
 |---|---|
 | Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
-| Dashboard (`/karthik`, `/family/07`, `/owner`, `/demo`, `/api/health`) | Built, renders an error state with no DB |
-| Unit + integration tests | 33/33 (26 unit, 7 Postgres via PGlite) |
+| Dashboard (`/karthik`, `/family/07`, `/owner`, `/demo`, `/api/health`) | Redesigned 15 Dec with charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
+| Unit + integration tests | 41/41 |
 | Evals (deploy gate) | 62/62 on the memory store and 62/62 on real Postgres (PGlite) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |
 | Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |

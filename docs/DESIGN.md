@@ -4,7 +4,7 @@ Updated with every UI change, like the changelog.
 
 ## 1. Direction
 
-No real references were researched: **defaults used, ASSUMED** (the design brief in the build prompt was followed as written).
+Redesign 15 Dec 2026 (owner asked for cost analysis, graphs and visual data, and left the choice to us). A mix of references: a bento card grid in the spirit of 21st.dev dashboard blocks, chart styling in the spirit of shadcn/ui charts (thin lines, recessive grid, crosshair tooltip), bullet and dumbbell forms from classic dashboard practice. All charts are our own SVG in `app/components/charts.tsx` and `app/components/spark.tsx`, with no chart library.
 Anchorline Capital publishes no brand, so there is no logo and no brand colour; we never copy another brand.
 Feel: a private-bank statement, not a trading app. Quiet, data-dense, accurate. No hype, emoji, confetti, neon, flashing tickers or gradients behind data.
 
@@ -152,3 +152,25 @@ The six checks (3 views x 2 themes), each at 390px and 1280px:
 | /karthik | pending: taken after deploy | pending: taken after deploy |
 | /family/07 | pending: taken after deploy | pending: taken after deploy |
 | /owner | pending: taken after deploy | pending: taken after deploy |
+
+
+## Charts (added 15 Dec 2026)
+
+Chart colours are separate tokens from the UI accent, validated with the dataviz palette validator (CVD separation, lightness band, contrast):
+
+| Slot | Use | Light (on #f8fafc) | Dark (on #111a2e) |
+|---|---|---|---|
+| `--s1` | Portfolio, Haiku | #257de0 | #338ced |
+| `--s2` | SPY, Sonnet | #f47230 | #e76624 |
+| `--s3` | Cash, Gemini | #00b894 | #00a888 |
+| status good / warning / critical | job grid, bullet | #0aac23 / #fbb315 / #dc3c3d | same |
+
+The light slots pass with a contrast WARN, so every chart has visible labels and a table view (an expander under each chart). Status colours always come with an icon and a word (✓ ok, ✕ fail).
+
+| Page | Visuals |
+|---|---|
+| `/karthik` | KPI tiles with sparklines; portfolio vs SPY line (SPY dashed); pipeline funnel; rejection reasons bars; trade cards (score bar against the minimum, rules passed, reason in an expander, full ledger in an expander); holdings with cash vs invested and position size against the cap; source trust dumbbell (start to now, 0.30 floor); cost: bullet against alert and kill, totals per call and per trade, stacked daily spend by model family; job health grid for the last 7 days |
+| `/owner` (Mr Anand) | 4 big numbers, portfolio vs SPY line, cash vs invested bar, one plain paragraph |
+| `/family/07` | share value over time, cash vs in companies, holdings bars, plain sentences |
+
+Every chart has an empty state that says when data will arrive (first decision 18:43 IST, first equity snapshot after the US open).

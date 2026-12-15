@@ -4,6 +4,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **Dashboard redesign with charts and cost analysis** (owner request). `/karthik`: KPI sparklines, portfolio vs SPY line, pipeline funnel, rejection reasons, trade cards, holdings against the cap, trust dumbbell, cost bullet plus stacked spend by model plus cost per call and per trade, 7-day job grid. `/owner` is now Mr Anand's simple view (4 numbers, chart, cash vs invested, paragraph). `/family/07` gets a value line and holdings bars. New `app/components/charts.tsx` and `spark.tsx` (own SVG, no library); old `LineChart.tsx` removed; data loaders add funnel, reasons, cost series and stats, job grid, owner positions, family curve. Every chart has a table view and an empty state.
+  Fixed on the way: job-grid day bucketing used `String(date).slice(0,10)`, which breaks on Postgres Date objects. README called `/owner` a system-owner page; the case says the owner wants a simple summary.
+  Guardrails: 11 unchanged (no new data exposed; ignored emails stay masked). Checked: lint, 41 tests, 62+62 evals, build, all pages 200 against the live database. Revert: `git revert` this commit.
+
 ### Added
 - **Shadow run** (`npm run shadow`, `scripts/shadow-decide.ts`): the full morning pipeline against real feeds, real Alpaca market data, the real LLM and the real gate, with a throwaway in-memory Postgres, DRY_RUN forced and a mock mailer. First run 15 Dec 17:45 IST: 905 items, 751 candidates, 227 Haiku + 3 Sonnet calls ($0.09), 1 would-be order (TSLA x14, score 0.575), report composed and validated.
 - **Backup scheduler: Vercel Cron** (`vercel.json`) plus a `GET` handler on `/api/jobs/[job]` that loops chunks; `maxDuration` 300. Why: GitHub scheduled runs had not started for the new repo. Revert: delete `vercel.json`.
