@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- `docs/PREBUILD_PACK.md` re-checked against the build: scheduler is Vercel Cron (chained, self-continuing), Gemini backup box added, owner view is Mr Anand's, entry cap 6, cost $1/$3 and measured $0.09/day, inputs verified live, full Part B and open items. Docs only.
+
 ### Fixed (independent audit of the trading pipeline, 15 Dec)
 - **Decide could not finish in one Vercel Cron call** (estimated 250-300 s against a 240 s loop, and GitHub cron is not firing, so nothing would continue it). Now: Haiku first pass runs 16 calls at a time (was 8); the cron handler only starts a chunk in the first 180 s, then hands over to a fresh invocation of itself (`after()` + self-call with `?hop=n`, at most 6 hops). Idempotent through run keys.
 - **A hung call could push a chunk past the 300 s function limit and leave the job "running" for 10 minutes.** Every feed and broker fetch now has a timeout (8-20 s); Anthropic calls 25 s with 1 retry (was 40 s with 2), Gemini 25 s.
