@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **Owner decision 15 Dec 20:25 IST: "push for 20 trades".** The 15 Dec buys expired unfilled, leaving 3 trading days; at 6 buys a day the ceiling was 18. Conditions version 2 (source system, applied by owner decision): `max_new_entries_per_day` 6 -> 8, `max_hold_days` 3 -> 1 (sell at the same day's close, frees slots and cash daily). Operator field `max_llm_items_per_day` 400 -> 600 (389 used on 15 Dec). Score floor unchanged at 0.50: no weaker reasons. Both values are inside the email ceilings (10 buys, 1-5 days). Revert: insert a config version with 6 and 3; set 400 back in `lib/config.ts`.
+
 ### Fixed
 - **All three buys on 15 Dec expired unfilled at the open.** Entries were market-on-open (`opg`) orders; the Alpaca paper account accepted them at 08:22 ET and expired them at 09:30-09:32 ET with no fill (the stocks traded normally). Paper accounts simulate auction orders and can lapse them. Entries and exits now use market `day` orders: sent before 09:30 ET they queue and fill at the open; final-flatten sends a market order while the market is open instead of market-on-close. The 09:27 ET cutoff for new buys stays (no chasing intraday). The mock broker now refuses `opg`/`cls`, so the evals fail if auction orders come back. The three expired orders are recorded as "not filled" by after-open; nothing is invented. Guardrail 8 unchanged.
 

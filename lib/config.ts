@@ -103,7 +103,7 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): PilotConfig
     daily_loss_halt_pct: 2,
     drawdown_halt_pct: 5,
     required_completed_trades: 20,
-    max_llm_items_per_day: 400,
+    max_llm_items_per_day: 600, // 15 Dec owner decision "push for 20" (was 400; 389 used on 15 Dec)
     max_thesis_per_day: 12,
   };
 }
