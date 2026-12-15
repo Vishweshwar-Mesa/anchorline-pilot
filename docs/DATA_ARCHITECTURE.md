@@ -60,8 +60,8 @@ Access: only server code holding `DATABASE_URL` (a Vercel env var) reads or writ
 
 | Data | Goes to | Why |
 |---|---|---|
-| Public article text (untrusted, delimited) | Anthropic API | Scoring |
-| Text of verified Karthik emails | Anthropic API | Parsing condition changes |
+| Public article text (untrusted, delimited) | Anthropic API; Google Gemini API only when an Anthropic call fails | Scoring |
+| Text of verified Karthik emails | Anthropic API; Google Gemini API only when an Anthropic call fails (free-tier Gemini keys may let Google use inputs to improve its products) | Parsing condition changes |
 | Orders (symbol, qty, side, client_order_id) | Alpaca paper | Execution |
 | Evening reports and acknowledgements | Gmail SMTP to KARTHIK_EMAIL only | Reporting |
 | Contact email in User-Agent | SEC EDGAR | Required by SEC fair-access policy |

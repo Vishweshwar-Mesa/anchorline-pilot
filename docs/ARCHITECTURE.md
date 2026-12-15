@@ -30,6 +30,7 @@ flowchart LR
     FH[Finnhub free]
     RSS[Public RSS]
     ANT[Anthropic API]
+    GEM[Google Gemini API: backup, Flash only]
     GM[Gmail IMAP/SMTP]
     SB[(Neon Postgres)]
   end
@@ -38,6 +39,7 @@ flowchart LR
   JOBS --> PRE --> LLM --> SCORE --> GATE --> BROKER --> ALP
   SEC & ALPD & FH & RSS --> PRE
   LLM --> ANT
+  LLM -.->|only if the Anthropic call fails| GEM
   BROKER --> RECON --> TRUST
   JOBS --> FMT --> GM
   GM --> JOBS
@@ -56,7 +58,7 @@ The LLM box has no arrow to the broker. Only the risk gate can create an order i
 | Frontend + API | Next.js App Router (TypeScript) | One deploy for dashboard and job endpoints; server components keep keys server-side | 16.x |
 | Hosting | Vercel Hobby | Free, public URL, deploy on push | n/a |
 | Database | Neon serverless Postgres | Free tier, plain Postgres, pooled connections for serverless | node-postgres (pg) 8.x |
-| LLM | Anthropic Messages API, triage `claude-haiku-5-5`, thesis + email `claude-sonnet-5-5` (from config) | Cheapest model for volume, stronger only for final decisions | @anthropic-ai/sdk 1.x |
+| LLM | Anthropic Messages API, triage `claude-haiku-5-5`, thesis + email `claude-sonnet-5-5` (from config) | Cheapest model for volume, stronger only for final decisions; nothing above Sonnet (code-enforced). Backup: Google Gemini Flash-Lite / Flash, used only when an Anthropic call fails (`FallbackProvider`) | @anthropic-ai/sdk 1.x; Gemini via REST |
 | Broker + market data | Alpaca paper REST, Alpaca data REST | Brief mandates Alpaca paper | REST v2 |
 | News | SEC EDGAR, Alpaca News, Finnhub free, GlobeNewswire/PR Newswire RSS | Official and free | n/a |
 | Email | Gmail IMAP (imapflow) + SMTP (nodemailer) with app password | Dedicated mailbox, no OAuth app needed | imapflow 2.x, nodemailer |
@@ -80,6 +82,6 @@ The LLM box has no arrow to the broker. Only the risk gate can create an order i
 
 ## Rent versus own, build versus buy
 
-- **Rent:** model (Anthropic), hosting (Vercel), database (Neon Postgres), broker and market data (Alpaca), mailbox (Gmail), scheduler (GitHub Actions). None of these is a differentiator, and all have free or near-free tiers.
+- **Rent:** model (Anthropic, Gemini as backup), hosting (Vercel), database (Neon Postgres), broker and market data (Alpaca), mailbox (Gmail), scheduler (GitHub Actions). None of these is a differentiator, and all have free or near-free tiers.
 - **Own (build):** the news-scoring rubric and prompts, the deterministic risk gate, the source-trust learning loop, the reason ledger and the format validator. These are the parts the committee must be able to audit, so they live in our code and tests.
 - **Not built:** no agent framework (a pipeline is enough; see ADR 0002), no human approval screen (the brief requires full autonomy; see ADR 0003).

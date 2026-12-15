@@ -4,6 +4,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Gemini backup LLM** (`GeminiProvider`, `FallbackProvider` in `lib/llm/client.ts`, wired in `lib/jobs/runtime.ts`). Used only when an Anthropic call fails; Flash-class models only; same validation, same spend kill; inert until `GEMINI_API_KEY` is set. Secret scrubbers (CI guard, email validator, log redaction) now also catch Google API keys.
+  Why: owner asked to keep Gemini as a backup. Guardrails: 2 (no tools, schema-validated), 10 (spend kill covers backup), 11 (key patterns). Tests: `Gemini backup` in `tests/units.test.ts`. Revert: remove `GEMINI_API_KEY` from Vercel (code then uses Anthropic only).
+
 ### Changed
 - **LLM cost ceiling (owner: lowest burn, nothing above Sonnet).** Only Haiku or Sonnet model ids are accepted (`isAllowedModel` in `lib/config.ts`, checked again in `AnthropicProvider`); Haiku triage runs with thinking off; at most 12 Sonnet thesis calls per trading day (`max_thesis_per_day`); alert USD 1 and kill USD 3 per day (was 5 and 15). Cost and model fields are now operator fields: a stored config version can no longer override them (before, version 1 stored on Neon would have kept the old 5/15).
   Guardrails: 10 (LLM spend kill tighter), 2 unchanged. Tests: `LLM cost ceiling` in `tests/units.test.ts`. Revert: restore the defaults in `defaultConfig` and drop `OPERATOR_FIELDS` from `loadConfig`.

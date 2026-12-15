@@ -1,4 +1,4 @@
-import { isAllowedModel } from "../config";
+import { isAllowedModel, isAllowedGeminiModel } from "../config";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { Store } from "../store/types";
@@ -6,11 +6,15 @@ import { Store } from "../store/types";
 /** USD per million tokens (prompts under 100k tokens). Source: platform.claude.com pricing, checked 2026-12-15 (ADR 0001). */
 export const PRICING: Record<string, { in: number; out: number }> = {
   "claude-haiku-5-5": { in: 0.1, out: 0.5 },
+  // Gemini backup (Flash class only). Upper-end list prices so the kill switch errs safe; free-tier keys cost nothing.
+  "gemini-flash-lite": { in: 0.1, out: 0.4 },
+  "gemini-flash": { in: 0.5, out: 3 },
   "claude-sonnet-5-5": { in: 2, out: 10 },
   "claude-opus-5-5": { in: 4, out: 20 },
 };
 export function costUsd(model: string, inTok: number, outTok: number): number {
-  const p = PRICING[model] ?? { in: 4, out: 20 }; // unknown model: assume the expensive price so the kill switch errs safe
+  const family = /^gemini-.*flash-lite/.test(model) ? "gemini-flash-lite" : /^gemini-.*flash/.test(model) ? "gemini-flash" : model;
+  const p = PRICING[model] ?? PRICING[family] ?? { in: 4, out: 20 }; // unknown model: assume the expensive price so the kill switch errs safe
   return (inTok * p.in + outTok * p.out) / 1_000_000;
 }
 
@@ -24,7 +28,9 @@ export interface JsonCall<T> {
   promptVersion: string;
   maxTokens?: number;
 }
-export type JsonResult<T> = { ok: true; data: T; inTok: number; outTok: number } | { ok: false; error: string; inTok: number; outTok: number };
+/** `model` is set when a different model than requested answered (backup provider); `note` is logged with the call. */
+type ResultMeta = { inTok: number; outTok: number; model?: string; note?: string };
+export type JsonResult<T> = ({ ok: true; data: T } & ResultMeta) | ({ ok: false; error: string } & ResultMeta);
 
 /** The LLM boundary. No tools are ever passed. Output must validate or it is rejected. */
 export interface LlmProvider {
@@ -100,14 +106,65 @@ export class MeteredLlm {
       cost_date: this.ctx.costDate,
       job: this.ctx.job,
       purpose: c.purpose,
-      model: c.model,
+      model: r.model ?? c.model,
       prompt_version: c.promptVersion,
       input_tokens: r.inTok,
       output_tokens: r.outTok,
-      cost_usd: Number(costUsd(c.model, r.inTok, r.outTok).toFixed(6)),
+      cost_usd: Number(costUsd(r.model ?? c.model, r.inTok, r.outTok).toFixed(6)),
       ok: r.ok,
-      error: r.ok ? null : r.error,
+      error: [r.note, r.ok ? null : r.error].filter(Boolean).join(" | ") || null,
     });
     return r;
+  }
+}
+
+/**
+ * Gemini backup (Google AI, generateContent REST). Same contract as AnthropicProvider: no tools, JSON only,
+ * output re-validated with zod. Flash-class models only (owner rule: nothing above Sonnet).
+ */
+export class GeminiProvider implements LlmProvider {
+  constructor(private apiKey: string, private fetchImpl: typeof fetch = fetch) {}
+  async json<T>(c: JsonCall<T>): Promise<JsonResult<T>> {
+    let inTok = 0;
+    let outTok = 0;
+    if (!isAllowedGeminiModel(c.model)) return { ok: false, error: `model not allowed: Gemini Flash only (got ${c.model})`, inTok, outTok, model: c.model };
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`;
+    const body = (schemaKey: "responseJsonSchema" | null) => ({
+      systemInstruction: { parts: [{ text: c.system }] },
+      contents: [{ role: "user", parts: [{ text: c.user }] }],
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: c.maxTokens ?? 2000, ...(schemaKey ? { [schemaKey]: c.jsonSchema } : {}) },
+    });
+    try {
+      const ctl = AbortSignal.timeout(40_000);
+      const post = (b: object) => this.fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": this.apiKey }, body: JSON.stringify(b), signal: ctl });
+      let res = await post(body("responseJsonSchema"));
+      if (res.status === 400) res = await post(body(null)); // older API surface without JSON Schema: zod still validates
+      const j: any = await res.json().catch(() => ({}));
+      inTok = j?.usageMetadata?.promptTokenCount ?? 0;
+      outTok = (j?.usageMetadata?.candidatesTokenCount ?? 0) + (j?.usageMetadata?.thoughtsTokenCount ?? 0);
+      if (!res.ok) return { ok: false, error: `api error: gemini HTTP ${res.status} ${String(j?.error?.status ?? "")}`.trim(), inTok, outTok, model: c.model };
+      const cand = j?.candidates?.[0];
+      if (cand?.finishReason === "MAX_TOKENS") return { ok: false, error: "output truncated", inTok, outTok, model: c.model };
+      if (cand?.finishReason && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(cand.finishReason)) return { ok: false, error: `model refused (${cand.finishReason})`, inTok, outTok, model: c.model };
+      const text = (cand?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("");
+      return { ...validateJson(text, c.validator, inTok, outTok), model: c.model };
+    } catch (e: any) {
+      return { ok: false, error: `api error: gemini ${String(e?.name === "TimeoutError" ? "timeout" : e?.message ?? e).slice(0, 120)}`, inTok, outTok, model: c.model };
+    }
+  }
+}
+
+/**
+ * Primary (Anthropic) first; the backup is used only when the primary call itself failed (API error, rate limit,
+ * no credit, timeout, refusal). A schema or JSON failure is NOT retried on the backup, so cost never doubles on bad output.
+ */
+export class FallbackProvider implements LlmProvider {
+  constructor(private primary: LlmProvider, private backup: LlmProvider, private mapModel: (claudeModel: string) => string) {}
+  async json<T>(c: JsonCall<T>): Promise<JsonResult<T>> {
+    const r = await this.primary.json(c);
+    if (r.ok || !/^(api error|model refused)/.test(r.error)) return r;
+    const model = this.mapModel(c.model);
+    const b = await this.backup.json({ ...c, model });
+    return { ...b, inTok: b.inTok + r.inTok, outTok: b.outTok, model, note: `backup used: ${c.model} failed (${r.error.slice(0, 80)})` };
   }
 }

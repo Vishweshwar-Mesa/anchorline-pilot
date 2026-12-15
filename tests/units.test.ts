@@ -178,3 +178,53 @@ describe("LLM cost ceiling (owner rule: nothing above Sonnet, lowest burn)", () 
     expect(String((r as any).error)).toMatch(/not allowed/);
   });
 });
+
+describe("Gemini backup (only when Anthropic fails; Flash class only)", () => {
+  const schemaV = { safeParse: (x: any) => ({ success: true, data: x }) } as any;
+  const call = (model: string) => ({ model, system: "s", user: "u", jsonSchema: {}, validator: schemaV, purpose: "triage", promptVersion: "t" } as any);
+  it("backup is used on an API error and maps Haiku -> Flash-Lite, Sonnet -> Flash", async () => {
+    const { FallbackProvider } = await import("../lib/llm/client");
+    const { geminiFor } = await import("../lib/config");
+    const seen: string[] = [];
+    const primary = { json: async () => ({ ok: false as const, error: "api error: 529 overloaded", inTok: 0, outTok: 0 }) };
+    const backup = { json: async (c: any) => (seen.push(c.model), { ok: true as const, data: { a: 1 }, inTok: 10, outTok: 5 }) };
+    const f = new FallbackProvider(primary, backup as any, (m) => geminiFor(m, {} as any));
+    const r1 = await f.json(call("claude-haiku-5-5"));
+    const r2 = await f.json(call("claude-sonnet-5-5"));
+    expect(r1.ok && r2.ok).toBe(true);
+    expect(seen).toEqual(["gemini-2.5-flash-lite", "gemini-2.5-flash"]);
+    expect(r1.model).toBe("gemini-2.5-flash-lite");
+    expect(r1.note).toMatch(/backup used/);
+  });
+  it("a bad answer from the primary is NOT retried on the backup (no double cost)", async () => {
+    const { FallbackProvider } = await import("../lib/llm/client");
+    let backupCalls = 0;
+    const primary = { json: async () => ({ ok: false as const, error: "schema: materiality Expected number", inTok: 100, outTok: 50 }) };
+    const backup = { json: async () => (backupCalls++, { ok: true as const, data: {}, inTok: 1, outTok: 1 }) };
+    const r = await new FallbackProvider(primary, backup as any, () => "gemini-2.5-flash").json(call("claude-sonnet-5-5"));
+    expect(r.ok).toBe(false);
+    expect(backupCalls).toBe(0);
+  });
+  it("Gemini Pro or a bad env model id is never used", async () => {
+    const { isAllowedGeminiModel, geminiFor } = await import("../lib/config");
+    expect(isAllowedGeminiModel("gemini-2.5-flash")).toBe(true);
+    expect(isAllowedGeminiModel("gemini-3-flash-preview")).toBe(true);
+    expect(isAllowedGeminiModel("gemini-2.5-pro")).toBe(false);
+    expect(isAllowedGeminiModel("gemini-ultra")).toBe(false);
+    expect(geminiFor("claude-sonnet-5-5", { GEMINI_MODEL: "gemini-2.5-pro" } as any)).toBe("gemini-2.5-flash");
+    const { GeminiProvider } = await import("../lib/llm/client");
+    let fetched = 0;
+    const r = await new GeminiProvider("k", (async () => (fetched++, new Response("{}"))) as any).json(call("gemini-2.5-pro"));
+    expect(r.ok).toBe(false);
+    expect(fetched).toBe(0);
+  });
+  it("GeminiProvider parses a JSON answer, counts tokens and re-validates", async () => {
+    const { GeminiProvider } = await import("../lib/llm/client");
+    const fake = (async () => new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: '{"x":1}' }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 7, thoughtsTokenCount: 3 } }))) as any;
+    const r = await new GeminiProvider("k", fake).json(call("gemini-2.5-flash"));
+    expect(r.ok).toBe(true);
+    expect([r.inTok, r.outTok]).toEqual([50, 10]);
+    const bad = (async () => new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "not json" }] } }] }))) as any;
+    expect((await new GeminiProvider("k", bad).json(call("gemini-2.5-flash"))).ok).toBe(false);
+  });
+});

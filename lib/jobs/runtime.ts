@@ -1,7 +1,8 @@
 import { AlpacaPaperBroker, PaperUrlError } from "../broker/alpaca";
 import { readEnv } from "../config";
 import { GmailMailer } from "../email/transport";
-import { AnthropicProvider } from "../llm/client";
+import { AnthropicProvider, FallbackProvider, GeminiProvider, LlmProvider } from "../llm/client";
+import { geminiFor } from "../config";
 import { AlpacaNewsFetcher, EdgarFetcher, FinnhubFetcher, PrNewswireFetcher } from "../news/sources";
 import { NewsFetcher } from "../news/types";
 import { PostgresStore } from "../store/postgres";
@@ -49,7 +50,7 @@ export function buildContext(env: NodeJS.ProcessEnv = process.env): JobContext {
     store,
     broker,
     brokerError,
-    llm: env.ANTHROPIC_API_KEY ? new AnthropicProvider(env.ANTHROPIC_API_KEY) : null,
+    llm: buildLlm(env),
     mailer,
     mailerError,
     fetchers,
@@ -79,4 +80,14 @@ export async function runJob(name: string, ctx: JobContext): Promise<JobResult> 
   const r = await fn(ctx);
   if (r.status === "failed") await logEvent(ctx, { job: name, run_key: r.run_key, step: "job_result", level: "error", output: r.error });
   return r;
+}
+
+/** Anthropic is primary; Gemini (if GEMINI_API_KEY is set) is the backup, or the only provider if Anthropic has no key. */
+function buildLlm(env: NodeJS.ProcessEnv): LlmProvider | null {
+  const a = env.ANTHROPIC_API_KEY ? new AnthropicProvider(env.ANTHROPIC_API_KEY) : null;
+  const g = env.GEMINI_API_KEY ? new GeminiProvider(env.GEMINI_API_KEY) : null;
+  if (a && g) return new FallbackProvider(a, g, (m) => geminiFor(m, env));
+  if (a) return a;
+  if (g) return new FallbackProvider({ json: async () => ({ ok: false, error: "api error: no Anthropic key", inTok: 0, outTok: 0 }) }, g, (m) => geminiFor(m, env));
+  return null;
 }
