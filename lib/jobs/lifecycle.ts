@@ -224,7 +224,7 @@ export async function settleJob(ctx: JobContext): Promise<JobResult> {
 /**
  * Daily close exits: positions whose planned exit is at today's CLOSE (max_hold 1, or entries whose
  * hold would pass the pilot end) and, on the last pilot day or after flatten_all, every open position.
- * Uses market-on-close (cls) before 15:50 ET, otherwise a market day order while the market is open.
+ * Sends a market day order while the market is open (no market-on-close: the paper account lapses auction orders).
  */
 export async function finalFlattenJob(ctx: JobContext): Promise<JobResult> {
   const d = tradeDate(ctx);
@@ -239,8 +239,8 @@ export async function finalFlattenJob(ctx: JobContext): Promise<JobResult> {
     await syncExits(ctx, "final-flatten");
     const lastDay = d >= ctx.env.PILOT_END || cfg.flatten_all || cfg.end_pilot_early;
     const etm = etMinutes(ctx.now());
-    const tif = etm < 15 * 60 + 49 ? "cls" : "day";
-    if (tif === "day" && (etm < 9 * 60 + 30 || etm >= 16 * 60)) return { done: true, summary: { note: "market closed and MOC window passed; nothing sent" } };
+    const tif = "day"; // market order while open (paper account does not reliably fill auction orders: see decide.ts)
+    if (etm < 9 * 60 + 30 || etm >= 16 * 60) return { done: true, summary: { note: "market closed; nothing sent" } };
     const positions = await ctx.broker.positions();
     const out: string[] = [];
     for (const t of await ctx.store.select("trades", { in: { col: "status", values: ["open", "exit_submitted"] } })) {

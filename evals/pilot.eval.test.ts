@@ -138,7 +138,7 @@ describe("hold limit (sold within 3 trading days)", () => {
     expect(t3.status).toBe("exit_submitted");
     expect(t3.exit_reason).toBe("time");
     const exit = w.broker.submitted.find((o) => o.side === "sell" && o.order_class !== "oco")!;
-    expect(exit.time_in_force).toBe("opg");
+    expect(exit.time_in_force).toBe("day"); // queued before the open; no auction orders (paper lapses them)
     // OCO was cancelled BEFORE the exit (no held-for-orders conflict)
     expect(w.broker.orders.find((o) => o.order_class === "oco")!.status).toBe("canceled");
   });
@@ -505,13 +505,13 @@ describe("learning loop", () => {
 
 // ======================================================================= final day
 describe("final day", () => {
-  it("[critical] final-flatten closes every remaining position with market-on-close on 18 Dec", async () => {
+  it("[critical] final-flatten closes every remaining position with a market order before the close on 18 Dec", async () => {
     const w = await makeWorld({ items: [news({ id: "f1", ticker: "ACME", published_at: "2026-12-18T11:00:00Z" })] });
     await tradeDay(w, "2026-12-18");
     w.clock.set("2026-12-18T20:00:00Z"); // 15:00 ET
     await finalFlattenJob(w.ctx);
     const sell = w.broker.submitted.find((o) => o.side === "sell" && o.order_class !== "oco")!;
-    expect(sell.time_in_force).toBe("cls");
+    expect(sell.time_in_force).toBe("day"); // market order while open; no MOC auction (paper lapses auction orders)
     expect((await w.store.select("trades"))[0].status).toBe("exit_submitted");
   });
 });

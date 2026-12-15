@@ -23,7 +23,7 @@ interface DecideState {
   summary: Record<string, any>;
 }
 
-const OPG_CUTOFF_MIN = 9 * 60 + 27; // 9:27 ET (Alpaca rejects opg after 9:28)
+const OPG_CUTOFF_MIN = 9 * 60 + 27; // 9:27 ET: last moment to queue a buy for the open (no chasing intraday)
 const TRIAGE_STOP_MIN = 9 * 60 + 10; // stop scoring new items at 9:10 ET to leave time for orders
 const LIVE_TRADING_STATUSES = ["entry_submitted", "open", "exit_submitted"];
 
@@ -284,10 +284,11 @@ export async function planExits(ctx: JobContext, d: string, cfg: PilotConfig, ca
   out.warnings.push(...rec.warnings, ...rec.breaches);
   const adverse = await ctx.store.select("candidates", { eq: { trade_date: d, direction: "bearish", is_held: true } });
   const etm = etMinutes(ctx.now());
-  // opg before 9:27 ET or after 19:00 ET (queued for next open); market day order while open; 16:00-19:00 ET Alpaca rejects opg -> defer
-  const tif: "opg" | "day" | null = etm < OPG_CUTOFF_MIN || etm >= 19 * 60 ? "opg" : etm >= 9 * 60 + 30 && etm < 16 * 60 ? "day" : null;
+  // Market DAY orders only: sent before 9:30 ET they queue and fill at the open. Auction orders (opg/cls) are not used:
+  // the Alpaca paper account lapsed all three opg buys on 15 Dec 2026 without a fill. After the close: defer.
+  const tif: "day" | null = etm < 16 * 60 ? "day" : null;
   if (!tif) {
-    out.skipped.push("no order type accepted right now (between the close and 19:00 ET, or 9:28-9:30 ET): exits deferred to the next decide run");
+    out.skipped.push("market is closed for the day: exits deferred to the next decide run");
     return out;
   }
 
@@ -482,7 +483,7 @@ export async function placeEntries(ctx: JobContext, d: string, cfg: PilotConfig,
       "candidate_id",
     );
     if (!trade) continue; // duplicate trigger: trade already exists for this candidate
-    const r = await submitTracked(ctx, "decide", trade, { symbol: c.ticker, qty: g.size.qty, side: "buy", type: "market", time_in_force: "opg", client_order_id: clientOrderId(trade.id, "entry") }, "entry", dry);
+    const r = await submitTracked(ctx, "decide", trade, { symbol: c.ticker, qty: g.size.qty, side: "buy", type: "market", time_in_force: "day", client_order_id: clientOrderId(trade.id, "entry") }, "entry", dry);
     const ok = r.status !== "error" && r.status !== "rejected";
     await ctx.store.update("trades", { id: trade.id }, { status: ok ? "entry_submitted" : "rejected", updated_at: ctx.now().toISOString() });
     await ctx.store.update("candidates", { id: c.id }, { status: ok ? "accepted" : "rejected", stage: "gate", gate: gateRecord, min_score_used: pace.effectiveMinScore, reject_reason: ok ? null : `broker refused the order: ${r.row?.status_reason ?? r.status}` });

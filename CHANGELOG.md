@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **All three buys on 15 Dec expired unfilled at the open.** Entries were market-on-open (`opg`) orders; the Alpaca paper account accepted them at 08:22 ET and expired them at 09:30-09:32 ET with no fill (the stocks traded normally). Paper accounts simulate auction orders and can lapse them. Entries and exits now use market `day` orders: sent before 09:30 ET they queue and fill at the open; final-flatten sends a market order while the market is open instead of market-on-close. The 09:27 ET cutoff for new buys stays (no chasing intraday). The mock broker now refuses `opg`/`cls`, so the evals fail if auction orders come back. The three expired orders are recorded as "not filled" by after-open; nothing is invented. Guardrail 8 unchanged.
+
 ### Changed
 - `docs/PREBUILD_PACK.md` re-checked against the build: scheduler is Vercel Cron (chained, self-continuing), Gemini backup box added, owner view is Mr Anand's, entry cap 6, cost $1/$3 and measured $0.09/day, inputs verified live, full Part B and open items. Docs only.
 

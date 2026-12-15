@@ -60,6 +60,8 @@ export class MockBroker implements Broker {
     }
     this.submitted.push(req);
     const id = `mock-${++this.n}`;
+    // Mirror the paper account: auction orders (opg/cls) lapsed without a fill on 15 Dec 2026, so the pipeline must not use them.
+    if (req.time_in_force === "opg" || req.time_in_force === "cls") throw new Error(`mock broker: ${req.time_in_force} auction orders are not used (paper account lapses them)`);
     const o: BrokerOrder = { id, client_order_id: req.client_order_id, symbol: req.symbol, side: req.side, qty: req.qty, type: req.type, time_in_force: req.time_in_force, order_class: req.order_class, status: "accepted", filled_qty: 0, filled_avg_price: null, filled_at: null, submitted_at: new Date().toISOString(), limit_price: req.take_profit?.limit_price ?? req.limit_price ?? null, stop_price: req.stop_loss?.stop_price ?? null };
     if (req.order_class === "oco") o.legs = [{ ...o, id: `${id}-stop`, client_order_id: `${req.client_order_id}-leg`, order_class: "leg", type: "stop", legs: undefined }];
     this.orders.push(o);
