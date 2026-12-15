@@ -35,20 +35,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ job
  * here (as the GitHub workflow does) until done or about 240 s. Jobs are idempotent, so overlapping with the
  * GitHub run is safe.
  */
+/**
+ * Chains for the once-a-day Vercel crons, so one firing finishes the morning without relying on GitHub:
+ * decide pulls in Karthik's latest email first and sends the evening report as soon as decide is done
+ * (Hobby fires anywhere in the hour, and the report cron alone could land after the 20:00 IST open).
+ * The report cron is the backup: it finishes decide if needed, then reports. All jobs are idempotent.
+ */
+const CHAIN: Record<string, string[]> = { decide: ["mail-poll", "decide", "report"], report: ["decide", "report"] };
+const GET_BUDGET_MS = 270_000; // under maxDuration 300 s
+
 export async function GET(req: NextRequest, { params }: { params: Promise<{ job: string }> }) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { job } = await params;
   if (!JOBS[job]) return NextResponse.json({ error: "unknown job" }, { status: 404 });
   const t0 = Date.now();
-  let last: any = null;
+  const steps: { job: string; status?: string; done?: boolean }[] = [];
   try {
-    for (let i = 0; i < 12 && Date.now() - t0 < 240_000; i++) {
-      last = await runJob(job, buildContext());
-      if (last.done !== false) break;
+    for (const j of CHAIN[job] ?? [job]) {
+      let last: any = null;
+      for (let i = 0; i < 20 && Date.now() - t0 < GET_BUDGET_MS - 55_000; i++) {
+        last = await runJob(j, buildContext());
+        if (last.done !== false) break;
+        if (last.summary?.reason === "another run is in progress") await new Promise((r) => setTimeout(r, 5_000));
+      }
+      steps.push({ job: j, status: last?.status, done: last?.done });
+      // never send the report on an unfinished decide from the decide cron; the report cron (next hour) is the backup
+      if (j === "decide" && job === "decide" && last?.done === false) break;
     }
-    return NextResponse.json({ job, status: last?.status, done: last?.done, via: "vercel-cron" }, { status: last?.status === "failed" ? 500 : 200 });
+    const failed = steps.some((x) => x.status === "failed");
+    const mine = steps.find((x) => x.job === job);
+    return NextResponse.json({ job, status: mine?.status, done: mine?.done, steps, via: "vercel-cron" }, { status: failed ? 500 : 200 });
   } catch (e: any) {
     const paper = e instanceof PaperUrlError;
-    return NextResponse.json({ job, status: "failed", done: true, error: paper ? e.message : `job crashed: ${String(e?.message ?? e).slice(0, 200)}` }, { status: 500 });
+    return NextResponse.json({ job, status: "failed", done: true, steps, error: paper ? e.message : `job crashed: ${String(e?.message ?? e).slice(0, 200)}` }, { status: 500 });
   }
 }

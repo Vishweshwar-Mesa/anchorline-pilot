@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **Scheduler audit (15 Dec 18:10 IST).** GitHub scheduled runs have never fired for this repo, so the once-a-day Vercel Cron is the real scheduler. The decide cron now runs mail-poll, decide and then the evening report in one firing (report only when decide finished), so the report goes out before the 20:00 IST open; the report cron is the backup and finishes decide first. final-flatten backup moved one hour earlier (14:00-14:59 ET). Guardrails 7 and 9 unchanged (report still validated, all jobs idempotent). See ADR 0004 update. Revert: ADR 0004.
+
 ### Changed
 - **Home page rebuilt and motion added (GSAP).** Owner said the home page looked plain. New home: live hero numbers (value, vs SPY, trades, AI cost), an animated six-step pipeline with today's counts from the database, view cards, today's IST schedule with the next job marked, and the guardrails in plain words. `app/components/Motion.tsx` (in the root layout) uses `gsap` + `@gsap/react` + ScrollTrigger on every page: cards rise in, KPI numbers count up to the server-rendered value, chart lines draw, bars and meters grow. Everything is off under `prefers-reduced-motion`, and pages are complete without JavaScript. Market-standard polish: glass sticky top bar, 12px radius, soft depth, hover lift, focus rings, tabular numbers. Pattern references: calm money UI (Mercury), outcome-first hero, trust signals up front.
 - Karthik layout: cards no longer stretch into empty boxes; holdings sits beside cost; job grid columns capped. Family tiles show the starting share value before the first snapshot.
