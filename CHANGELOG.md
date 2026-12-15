@@ -4,7 +4,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **Privacy: the public `/karthik` page showed the sender and subject of unverified (ignored) emails**, which can contain third parties' personal email addresses. `lib/dashboard/data.ts` now sends only the sender's domain, hides the subject and masks addresses in the reason; verified emails from Karthik are unchanged. The evening report (sent only to Karthik) still lists them in full. Found in the first live `mail-poll`. Guardrail 11. Test: `public dashboard privacy` in `tests/units.test.ts`. Revert: restore the three fields in `loadDashboard`.
+
 ### Added
+- Gmail pilot mailbox verified (IMAP and SMTP login, nothing sent) and set in Vercel; first live `mail-poll` read 7 messages and ignored all 7 (none from Karthik).
 - Neon database `anchorline-pilot-db` created through the Vercel Marketplace (`vercel integration add neon`, region iad1) and connected to the project; migration applied on Neon (19 tables, RLS on). Alpaca paper keys verified and set in Vercel; `SEC_USER_AGENT` set to the project contact. Live `ingest` on production stored 816 items.
   Why: go live for the 15 Dec decide run. Guardrails: 1 (paper host and `PK` key prefix checked), 11 (values loaded from `.env` by script, never printed). Revert: remove the Neon integration in Vercel, `vercel env rm`.
 - First production deploy on Vercel (https://anchorline-pilot-liard.vercel.app), public with no login; GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; `.gitignore` also ignores `.vercel`.

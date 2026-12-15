@@ -224,11 +224,13 @@ export async function loadKarthik() {
     const contracts = await s.select("format_contracts", { order: { col: "version", asc: false }, limit: 50 });
     const emails = (await s.select("emails", { order: { col: "created_at", asc: false }, limit: 200 })).map((e) => ({
       id: e.id,
-      from_addr: e.from_addr,
-      subject: e.subject,
+      // Public page: an unverified email's sender and subject are third-party personal data. Only the sender's
+      // domain is shown and any address in the reason is masked. The full text stays in the DB and in Karthik's report.
+      from_addr: e.verified ? e.from_addr : maskSender(e.from_addr),
+      subject: e.verified ? e.subject : "(hidden on the public page)",
       received_at: e.received_at,
       verified: !!e.verified,
-      verify_reason: e.verify_reason,
+      verify_reason: e.verified ? e.verify_reason : maskEmails(e.verify_reason),
       status: e.status,
       outcome: e.outcome,
       config_version: e.config_version,
@@ -351,3 +353,15 @@ export async function loadOwner() {
   });
 }
 export type OwnerData = Extract<Awaited<ReturnType<typeof loadOwner>>, { ok: true }>["data"];
+
+/** "someone@example.com" -> "…@example.com"; anything unparseable -> "unknown". */
+export function maskSender(addr: string | null | undefined): string {
+  const m = /@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\s*>?\s*$/.exec(addr ?? "");
+  return m ? `…@${m[1].toLowerCase()}` : "unknown";
+}
+
+/** Replaces every email address in free text with its masked form. */
+export function maskEmails(text: string | null | undefined): string | null {
+  if (text == null) return null;
+  return text.replace(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, (_m, d) => `…@${String(d).toLowerCase()}`);
+}

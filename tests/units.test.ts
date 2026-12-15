@@ -147,3 +147,12 @@ describe("misc", () => {
     expect(costUsd("unknown", 1_000_000, 0)).toBe(4);
   });
 });
+
+describe("public dashboard privacy", () => {
+  it("unverified sender is reduced to its domain and addresses in reasons are masked", async () => {
+    const { maskSender, maskEmails } = await import("../lib/dashboard/data");
+    expect(maskSender("Some One <some.one@school.example.co>")).toBe("…@school.example.co");
+    expect(maskSender(null)).toBe("unknown");
+    expect(maskEmails("from a.b@x.org is not the trusted sender; cc c@y.io")).toBe("from …@x.org is not the trusted sender; cc …@y.io");
+  });
+});
