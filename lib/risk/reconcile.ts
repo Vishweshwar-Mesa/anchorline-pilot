@@ -64,7 +64,9 @@ export function reconcile(x: { account: Account; positions: Position[]; trades: 
       continue;
     }
     const h = holdBreach(t.entry_date, today, cfg.max_hold_days, cal);
-    if (h.overLimit) breaches.push(`${p.symbol}: held ${h.dayNumber} trading days, limit ${cfg.max_hold_days}`);
+    // One day over (the exit is being sent in this run) is a warning; it would otherwise halt every new entry that day.
+    // More than one day over means an exit already failed once: that is a breach.
+    if (h.overLimit) (h.dayNumber > cfg.max_hold_days + 1 ? breaches : warnings).push(`${p.symbol}: held ${h.dayNumber} trading days, limit ${cfg.max_hold_days}${h.dayNumber > cfg.max_hold_days + 1 ? "" : " (exit sent now)"}`);
     if (h.mustExitNow) {
       actions.push({ trade_id: t.id, ticker: p.symbol, kind: "exit", reason: "hold_limit", qty: p.qty, detail: `trading day ${h.dayNumber} of max ${cfg.max_hold_days}` });
       continue;

@@ -113,7 +113,9 @@ export async function runOnce(ctx: JobContext, job: string, runKey: string, fn: 
     const age = ctx.now().getTime() - new Date(row.started_at).getTime();
     if (!opts.force && (row.status === "ok" || row.status === "skipped")) return { job, run_key: runKey, status: "skipped", done: true, summary: { reason: "already completed", previous: row.summary } };
     if (row.status === "running" && age < STALE_MS) return { job, run_key: runKey, status: "skipped", done: false, summary: { reason: "another run is in progress" } };
-    await s.update("job_runs", { run_key: runKey }, { status: "running", started_at: ctx.now().toISOString(), error: null });
+    // Conditional reclaim: only the caller that still sees the same row wins; a second concurrent caller updates nothing.
+    const won = await s.update("job_runs", { run_key: runKey, status: row.status, started_at: row.started_at }, { status: "running", started_at: ctx.now().toISOString(), error: null });
+    if (!won.length) return { job, run_key: runKey, status: "skipped", done: false, summary: { reason: "another run is in progress" } };
   }
   try {
     const r = await fn(runKey);

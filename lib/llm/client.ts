@@ -135,7 +135,7 @@ export class GeminiProvider implements LlmProvider {
       generationConfig: { responseMimeType: "application/json", maxOutputTokens: c.maxTokens ?? 2000, thinkingConfig: { thinkingLevel: "low" }, ...(schemaKey ? { [schemaKey]: c.jsonSchema } : {}) },
     });
     try {
-      const ctl = AbortSignal.timeout(25_000);
+      const ctl = AbortSignal.timeout(/lite/.test(c.model) ? 20_000 : 45_000); // Flash full analysis measured ~31 s on 15 Dec
       const post = (b: object) => this.fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": this.apiKey }, body: JSON.stringify(b), signal: ctl });
       let res = await post(body("responseJsonSchema"));
       if (res.status === 400) res = await post(body(null)); // older API surface without JSON Schema: zod still validates
@@ -155,16 +155,19 @@ export class GeminiProvider implements LlmProvider {
 }
 
 /**
- * Primary (Anthropic) first; the backup is used only when the primary call itself failed (API error, rate limit,
- * no credit, timeout, refusal). A schema or JSON failure is NOT retried on the backup, so cost never doubles on bad output.
+ * Primary first; the backup is used only when the primary call itself failed (API error, rate limit, no credit,
+ * timeout, refusal). A schema or JSON failure is NOT retried on the backup, so cost never doubles on bad output.
+ * Config names a role by its Claude id (triage = Haiku, thesis and email = Sonnet); the map functions turn the role
+ * into each provider's model, so the same config works whichever provider is primary.
  */
 export class FallbackProvider implements LlmProvider {
-  constructor(private primary: LlmProvider, private backup: LlmProvider, private mapModel: (claudeModel: string) => string) {}
+  constructor(private primary: LlmProvider, private backup: LlmProvider, private mapBackup: (roleModel: string) => string, private mapPrimary: (roleModel: string) => string = (m) => m) {}
   async json<T>(c: JsonCall<T>): Promise<JsonResult<T>> {
-    const r = await this.primary.json(c);
-    if (r.ok || !/^(api error|model refused)/.test(r.error)) return r;
-    const model = this.mapModel(c.model);
+    const pm = this.mapPrimary(c.model);
+    const r = await this.primary.json({ ...c, model: pm });
+    if (r.ok || !/^(api error|model refused)/.test(r.error)) return { ...r, model: r.model ?? pm };
+    const model = this.mapBackup(c.model);
     const b = await this.backup.json({ ...c, model });
-    return { ...b, inTok: b.inTok + r.inTok, outTok: b.outTok, model, note: `backup used: ${c.model} failed (${r.error.slice(0, 80)})` };
+    return { ...b, model, note: `backup used: ${pm} failed (${r.error.slice(0, 80)})` };
   }
 }

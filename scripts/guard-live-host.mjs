@@ -3,7 +3,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const host = ["api", "alpaca", "markets"].join("\\.");
-const re = new RegExp(`(^|[^A-Za-z0-9.-])${host}`, "m"); // "paper-api..." and "data.alpaca..." do not match
+const re = new RegExp(`(^|[^A-Za-z0-9.-])${host}`, "im"); // case-insensitive: hostnames are // "paper-api..." and "data.alpaca..." do not match
 const files = execSync("git ls-files --cached --others --exclude-standard", { encoding: "utf8" }).split("\n").filter(Boolean);
 const bad = [];
 for (const f of files) {

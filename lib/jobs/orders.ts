@@ -88,7 +88,12 @@ export async function cancelProtective(ctx: JobContext, job: string, trade: Row)
       return { ok: false, filledLeg: filled };
     }
     if (DEAD_STATUSES.has(o.status) && legs.every((l) => DEAD_STATUSES.has(l.status) || l.status === "replaced")) continue;
-    await ctx.broker.cancelOrder(o.id);
+    try {
+      await ctx.broker.cancelOrder(o.id);
+    } catch (e) {
+      // 422 usually means the order already filled or was cancelled between the read and the cancel: re-read below decides.
+      await logEvent(ctx, { job, step: "oco_cancel", input_summary: `${trade.ticker} ${r.client_order_id}`, output: `cancel call failed: ${String((e as Error).message ?? e).slice(0, 160)}; re-reading`, level: "warn" });
+    }
     let confirmed = false;
     for (let i = 0; i < 6; i++) {
       const c = await ctx.broker.orderByClientId(r.client_order_id);

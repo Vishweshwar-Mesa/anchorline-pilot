@@ -243,6 +243,7 @@ export async function finalFlattenJob(ctx: JobContext): Promise<JobResult> {
     if (etm < 9 * 60 + 30 || etm >= 16 * 60) return { done: true, summary: { note: "market closed; nothing sent" } };
     const positions = await ctx.broker.positions();
     const out: string[] = [];
+    let failures = 0;
     for (const t of await ctx.store.select("trades", { in: { col: "status", values: ["open", "exit_submitted"] } })) {
       if (t.dry_run !== dry) continue;
       // "open" exits that were missed (decide ran late or skipped) are caught here the same day, never carried over
@@ -255,16 +256,25 @@ export async function finalFlattenJob(ctx: JobContext): Promise<JobResult> {
         out.push(`${t.ticker}: exit already working`);
         continue;
       }
-      const c = await cancelProtective(ctx, "final-flatten", t);
-      if (!c.ok) {
-        out.push(`${t.ticker}: protective order not confirmed cancelled${c.filledLeg ? " (it filled)" : ""}; exit not sent`);
-        continue;
+      // One failing trade must never stop the others from being sold.
+      try {
+        const c = await cancelProtective(ctx, "final-flatten", t);
+        if (!c.ok) {
+          out.push(`${t.ticker}: protective order not confirmed cancelled${c.filledLeg ? " (it filled)" : ""}; exit not sent`);
+          failures++;
+          continue;
+        }
+        const r = await submitTracked(ctx, "final-flatten", t, { symbol: t.ticker, qty: Math.floor(pos.qty), side: "sell", type: "market", time_in_force: tif, client_order_id: clientOrderId(t.id, "exit", exits.length + 1) }, "exit", dry);
+        if (r.status !== "error") await ctx.store.update("trades", { id: t.id }, { status: "exit_submitted", exit_reason: lastDay ? "final_flatten" : "time", updated_at: ctx.now().toISOString() });
+        else failures++;
+        out.push(`${t.ticker}: sell ${Math.floor(pos.qty)} ${tif} -> ${r.status}`);
+      } catch (e) {
+        failures++;
+        out.push(`${t.ticker}: exit failed: ${String((e as Error).message ?? e).slice(0, 160)}`);
       }
-      const r = await submitTracked(ctx, "final-flatten", t, { symbol: t.ticker, qty: Math.floor(pos.qty), side: "sell", type: "market", time_in_force: tif, client_order_id: clientOrderId(t.id, "exit", exits.length + 1) }, "exit", dry);
-      if (r.status !== "error") await ctx.store.update("trades", { id: t.id }, { status: "exit_submitted", exit_reason: lastDay ? "final_flatten" : "time", updated_at: ctx.now().toISOString() });
-      out.push(`${t.ticker}: sell ${Math.floor(pos.qty)} ${tif} -> ${r.status}`);
     }
     await logEvent(ctx, { job: "final-flatten", step: "close_exits", output: out.join(" | ") || "nothing due" });
-    return { done: true, summary: { lastDay, tif, orders: out } };
+    // done=false when an exit failed: the route hops and runs this again (a new slot key), so a stuck position gets a second try.
+    return { done: failures === 0, summary: { lastDay, tif, orders: out, failures } };
   });
 }

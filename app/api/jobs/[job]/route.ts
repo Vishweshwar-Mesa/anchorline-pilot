@@ -42,7 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ job
  * The report cron is the backup: it finishes decide if needed, then reports. All jobs are idempotent.
  */
 const CHAIN: Record<string, string[]> = { decide: ["mail-poll", "decide", "report"], report: ["decide", "report"] };
-const START_CHUNK_BEFORE_MS = 180_000; // a chunk is ~50 s plus at most ~60 s for one slow model call: stays under maxDuration 300 s
+const START_CHUNK_BEFORE_MS = 150_000; // a chunk is ~50 s plus at most ~95 s for one slow call and its backup: stays under maxDuration 300 s
 const MAX_HOPS = 6; // self-continuation limit per cron firing
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ job: string }> }) {
@@ -59,12 +59,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ job:
         last = await runJob(j, buildContext());
         if (last.done !== false) break;
         if (last.summary?.reason === "another run is in progress") await new Promise((r) => setTimeout(r, 5_000));
+        // decide continues straight away (it saves its phase); other jobs retry after a pause, e.g. an exit that failed once
+        else if (j !== "decide") await new Promise((r) => setTimeout(r, 15_000));
       }
-      steps.push({ job: j, status: last?.status, done: last?.done });
-      // never send the report on an unfinished decide from the decide cron; the report cron (next hour) is the backup
-      if (j === "decide" && job === "decide" && last?.done === false) break;
+      steps.push({ job: j, status: last?.status, done: last?.done ?? false });
+      // Never send the report on a decide that is still working: the next hop finishes decide first.
+      // A decide that FAILED does not block the report, which then says so to Karthik.
+      if (j === "decide" && last?.done === false && last?.status !== "failed") break;
     }
-    const failed = steps.some((x) => x.status === "failed");
+    // mail-poll failing (mailbox down) must not stop decide's self-continuation or mark the cron failed
+    const failed = steps.some((x) => x.status === "failed" && x.job !== "mail-poll");
     const unfinished = steps.some((x) => x.done === false) || steps.length < (CHAIN[job] ?? [job]).length;
     // Hobby crons fire once a day: if the work is not finished, hand over to a fresh invocation of this same
     // endpoint (new 300 s limit). Jobs are idempotent and locked by run key, so an extra hop is harmless.

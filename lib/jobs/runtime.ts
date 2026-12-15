@@ -86,8 +86,10 @@ export async function runJob(name: string, ctx: JobContext): Promise<JobResult> 
 function buildLlm(env: NodeJS.ProcessEnv): LlmProvider | null {
   const a = env.ANTHROPIC_API_KEY ? new AnthropicProvider(env.ANTHROPIC_API_KEY) : null;
   const g = env.GEMINI_API_KEY ? new GeminiProvider(env.GEMINI_API_KEY) : null;
-  if (a && g) return new FallbackProvider(a, g, (m) => geminiFor(m, env));
+  // Gemini is primary (owner decision 15 Dec: the case brief names no model vendor); Anthropic is the backup.
+  // LLM_PRIMARY=anthropic restores the old order without a code change.
+  if (a && g) return env.LLM_PRIMARY === "anthropic" ? new FallbackProvider(a, g, (m) => geminiFor(m, env)) : new FallbackProvider(g, a, (m) => m, (m) => geminiFor(m, env));
   if (a) return a;
-  if (g) return new FallbackProvider({ json: async () => ({ ok: false, error: "api error: no Anthropic key", inTok: 0, outTok: 0 }) }, g, (m) => geminiFor(m, env));
+  if (g) return new FallbackProvider(g, { json: async () => ({ ok: false, error: "api error: no Anthropic key", inTok: 0, outTok: 0 }) }, (m) => m, (m) => geminiFor(m, env));
   return null;
 }

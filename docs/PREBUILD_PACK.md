@@ -42,7 +42,7 @@ Full table: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md#components-map-as-built). Co
 - **Input:** EDGAR 8-K | Alpaca News | Finnhub | PR Newswire RSS | Gmail IMAP (Karthik's emails).
 - **Context:** source trust | event-type priors | conditions version | market facts (price, liquidity, Alpaca market data) | sender verification (From + DKIM/SPF).
 - **Processing (code):** prefilter (dedupe, freshness, ticker evidence, prompt-injection scan) -> deterministic score -> risk gate -> order placement on the paper host -> reconciler | format validator for every outgoing email.
-- **AI (no tools, JSON only):** Haiku first pass -> Sonnet full analysis on the best (max 12 a day) | Sonnet email parser. Backup: Gemini Flash only when an Anthropic call fails.
+- **AI (no tools, JSON only):** Gemini Flash-Lite first pass -> Gemini Flash full analysis on the best (max 12 a day) | Gemini Flash email parser. Backup: Claude Haiku/Sonnet only when a Gemini call fails.
 - **Output:** Alpaca paper orders | evening report email | acknowledgement email | public dashboard (Karthik, family 07, Mr Anand).
 - **Human gate (dashed):** Karthik's verified condition emails (halt, flatten, change limits, end early).
 

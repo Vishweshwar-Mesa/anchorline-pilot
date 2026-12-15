@@ -515,3 +515,110 @@ describe("final day", () => {
     expect((await w.store.select("trades"))[0].status).toBe("exit_submitted");
   });
 });
+
+// ======================================================================= audit fixes 15 Dec (1-day hold, push for 20)
+async function holdOneDay(w: World) {
+  await loadConfigSeed(w);
+  const [row] = await w.store.select("config_versions", { order: { col: "version", asc: false }, limit: 1 });
+  await w.store.insert("config_versions", { version: Number(row.version) + 1, config: { ...(row.config as any), max_hold_days: 1, max_new_entries_per_day: 8 }, patch: { max_hold_days: 1 }, before: row.config, source: "system", applied_by: "owner decision", effective_from: "2026-12-15T00:00:00Z", note: "test" });
+}
+async function loadConfigSeed(w: World) {
+  const { loadConfig } = await import("../lib/jobs/context");
+  await loadConfig(w.ctx);
+}
+
+describe("1-day hold (conditions v2)", () => {
+  it("[critical] a position one day over a 1-day hold is a warning with an exit, not a breach that halts every entry", () => {
+    const c1 = { ...cfg, max_hold_days: 1 };
+    const pos = [{ symbol: "ACME", qty: 100, market_value: 5_000, avg_entry_price: 50, current_price: 50 }];
+    const r = reconcile({ account: { equity: 100_000, last_equity: 100_000, cash: 95_000, status: "ACTIVE" }, positions: pos, trades: [{ id: "t1", ticker: "ACME", entry_date: "2026-12-15", qty: 100 }], cfg: c1, cal: CAL, today: "2026-12-16" });
+    expect(r.breaches).toHaveLength(0);
+    expect(r.warnings.join(" ")).toMatch(/exit sent now/);
+    expect(r.actions.some((a) => a.kind === "exit" && a.reason === "hold_limit")).toBe(true);
+  });
+  it("[critical] boundary: two days over the limit (an exit already failed once) IS a breach", () => {
+    const c1 = { ...cfg, max_hold_days: 1 };
+    const pos = [{ symbol: "ACME", qty: 100, market_value: 5_000, avg_entry_price: 50, current_price: 50 }];
+    const r = reconcile({ account: { equity: 100_000, last_equity: 100_000, cash: 95_000, status: "ACTIVE" }, positions: pos, trades: [{ id: "t1", ticker: "ACME", entry_date: "2026-12-15", qty: 100 }], cfg: c1, cal: CAL, today: "2026-12-17" });
+    expect(r.breaches.length).toBe(1);
+  });
+  it("[critical] flow: a same-day trade is NOT sold by a mid-session enforce run; final-flatten sells it in the afternoon", async () => {
+    const w = await makeWorld();
+    await holdOneDay(w);
+    await tradeDay(w, "2026-12-15");
+    const t = (await w.store.select("trades"))[0];
+    expect(t.status).toBe("open");
+    expect(t.planned_exit_mode).toBe("close");
+    w.clock.set("2026-12-15T17:00:00Z"); // 12:00 ET, e.g. after Karthik's email
+    await enforceJob(w.ctx);
+    expect((await w.store.select("trades"))[0].status).toBe("open");
+    w.clock.set("2026-12-15T19:30:00Z"); // 14:30 ET
+    const ff = await finalFlattenJob(w.ctx);
+    expect(ff.done).toBe(true);
+    expect((await w.store.select("trades"))[0].status).toBe("exit_submitted");
+  });
+  it("[critical] the trade reason states the real exit (a market order in the afternoon), never 'at the close'", async () => {
+    const w = await makeWorld();
+    await holdOneDay(w);
+    await tradeDay(w, "2026-12-15");
+    const t = (await w.store.select("trades"))[0];
+    const why = JSON.stringify(t);
+    expect(why).toMatch(/market order in the afternoon of 2026-12-15/);
+    expect(why).not.toMatch(/sell at the close/);
+  });
+  it("[high] next morning: the overnight position is exited and new entries are NOT halted", async () => {
+    const w = await makeWorld({ items: [news({ id: "n1", ticker: "ACME" }), news({ id: "n2", ticker: "BETA", published_at: "2026-12-16T11:00:00Z" })], analyst: { ACME: {}, BETA: {} } });
+    await holdOneDay(w);
+    await tradeDay(w, "2026-12-15"); // ACME bought; final-flatten "missed" (never ran)
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx);
+    const trades = await w.store.select("trades");
+    expect(trades.find((x) => x.ticker === "ACME")!.status).toBe("exit_submitted");
+    const st = await w.store.getState<any>("reconciler_breaches");
+    expect(st.date).toBe("2026-12-16");
+    expect(st.breaches).toHaveLength(0);
+    expect(trades.some((x) => x.ticker === "BETA")).toBe(true);
+  });
+});
+
+describe("final-flatten resilience", () => {
+  it("[critical] one trade whose protective-order cancel errors does not stop the next trade being sold", async () => {
+    const w = await makeWorld({ items: [news({ id: "a", ticker: "ACME" }), news({ id: "b", ticker: "BETA" })], analyst: { ACME: {}, BETA: {} } });
+    await holdOneDay(w);
+    await tradeDay(w, "2026-12-15");
+    expect((await w.store.select("trades")).length).toBe(2);
+    const real = w.broker.cancelOrder.bind(w.broker);
+    let first = true;
+    w.broker.cancelOrder = async (id: string) => {
+      if (first) {
+        first = false;
+        throw new Error("422 order is not cancelable");
+      }
+      return real(id);
+    };
+    w.clock.set("2026-12-15T19:30:00Z");
+    await finalFlattenJob(w.ctx);
+    const sells = w.broker.submitted.filter((o) => o.side === "sell" && o.order_class !== "oco");
+    expect(sells.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("daily-loss switch with a flat book", () => {
+  it("[critical] a 2.5% loss between the last two closes halts entries even though the broker's day change is zero", async () => {
+    const w = await makeWorld({ items: [news({ id: "n9", ticker: "ACME", published_at: "2026-12-16T11:00:00Z" })] });
+    await w.store.insert("equity_snapshots", { trade_date: "2026-12-14", label: "settle", equity: 100_000, cash: 100_000, spy_price: 600, taken_at: "2026-12-14T22:00:00Z" });
+    await w.store.insert("equity_snapshots", { trade_date: "2026-12-15", label: "settle", equity: 97_500, cash: 97_500, spy_price: 600, taken_at: "2026-12-15T22:00:00Z" });
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx);
+    const buys = w.broker.submitted.filter((o) => o.side === "buy");
+    expect(buys).toHaveLength(0);
+  });
+  it("[high] control: the same morning with a 0.5% loss between closes does buy", async () => {
+    const w = await makeWorld({ items: [news({ id: "n9", ticker: "ACME", published_at: "2026-12-16T11:00:00Z" })] });
+    await w.store.insert("equity_snapshots", { trade_date: "2026-12-14", label: "settle", equity: 100_000, cash: 100_000, spy_price: 600, taken_at: "2026-12-14T22:00:00Z" });
+    await w.store.insert("equity_snapshots", { trade_date: "2026-12-15", label: "settle", equity: 99_500, cash: 99_500, spy_price: 600, taken_at: "2026-12-15T22:00:00Z" });
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx);
+    expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(1);
+  });
+});

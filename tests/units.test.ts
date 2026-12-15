@@ -169,7 +169,7 @@ describe("LLM cost ceiling (owner rule: nothing above Sonnet, lowest burn)", () 
     expect(cfg.triage_model).toBe("claude-haiku-5-5");
     expect(cfg.daily_llm_kill_usd).toBe(3);
     expect(cfg.daily_llm_alert_usd).toBe(1);
-    expect(cfg.max_thesis_per_day).toBe(12);
+    expect(cfg.max_thesis_per_day).toBe(24); // raised 15 Dec for up to 10 buys a day; the $3 kill switch still caps spend
   });
   it("the API client refuses a disallowed model without calling the API", async () => {
     const { AnthropicProvider } = await import("../lib/llm/client");
@@ -280,5 +280,37 @@ describe("audit fixes 15 Dec (email)", async () => {
     for (const s of c.required_sections) expect(r.email.body).toMatch(new RegExp(`^${s}`, "m"));
     expect(r.email.body).toMatch(/more items cut to fit/);
     expect(trimToLimit("a b c", 900)).toBe("a b c");
+  });
+});
+
+describe("Gemini primary, Claude backup (15 Dec)", async () => {
+  const { FallbackProvider } = await import("../lib/llm/client");
+  const { geminiFor } = await import("../lib/config");
+  const call = (model: string) => ({ model, system: "s", user: "u", jsonSchema: {}, validator: { safeParse: (x: any) => ({ success: true, data: x }) } } as any);
+  it("maps roles to Gemini first and falls back to the Claude role model only on API errors", async () => {
+    const seen: string[] = [];
+    const g = { json: async (c: any) => { seen.push(c.model); return { ok: false, error: "api error: 429", inTok: 0, outTok: 0 }; } };
+    const a = { json: async (c: any) => { seen.push(c.model); return { ok: true, data: {}, inTok: 1, outTok: 1 }; } };
+    const p = new FallbackProvider(g as any, a as any, (m) => m, (m) => geminiFor(m, {} as NodeJS.ProcessEnv));
+    const r: any = await p.json(call("claude-haiku-5-5"));
+    expect(seen).toEqual(["gemini-3.5-flash-lite", "claude-haiku-5-5"]);
+    expect(r.model).toBe("claude-haiku-5-5");
+    expect(r.note).toMatch(/backup used: gemini-3.5-flash-lite/);
+  });
+  it("a schema failure on Gemini is not retried on Claude (cost never doubles)", async () => {
+    let backupCalls = 0;
+    const g = { json: async () => ({ ok: false, error: "schema invalid", inTok: 5, outTok: 5 }) };
+    const a = { json: async () => { backupCalls++; return { ok: true, data: {}, inTok: 1, outTok: 1 }; } };
+    const r: any = await new FallbackProvider(g as any, a as any, (m) => m, (m) => geminiFor(m, {} as NodeJS.ProcessEnv)).json(call("claude-sonnet-5-5"));
+    expect(backupCalls).toBe(0);
+    expect(r.model).toBe("gemini-3.5-flash");
+  });
+});
+
+describe("credible outlets only (15 Dec)", () => {
+  it("keeps national news houses and official wires, drops contributor and social sources", async () => {
+    const { isCredibleOutlet } = await import("../lib/news/sources");
+    for (const ok of ["Reuters", "CNBC", "BusinessWire", "Yahoo", "MarketWatch"]) expect(isCredibleOutlet(ok)).toBe(true);
+    for (const bad of ["SeekingAlpha", "Twitter", "reddit", "", undefined, "StockTwits"]) expect(isCredibleOutlet(bad)).toBe(false);
   });
 });

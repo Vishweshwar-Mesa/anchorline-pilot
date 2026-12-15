@@ -132,6 +132,16 @@ export class AlpacaNewsFetcher implements NewsFetcher {
 }
 
 // ---------------- Finnhub (free tier: general + merger news; company-news per symbol) ----------------
+/**
+ * Outlets accepted from the Finnhub feed: national news houses, wire services and the official press-release wires.
+ * Contributor platforms and social posts (e.g. SeekingAlpha contributor pieces) are dropped before scoring.
+ */
+export const CREDIBLE_OUTLETS = ["reuters", "cnbc", "bloomberg", "wsj", "wall street journal", "marketwatch", "barron", "financial times", "ft.com", "associated press", "ap news", "yahoo", "businesswire", "business wire", "globenewswire", "prnewswire", "pr newswire", "nasdaq", "dow jones", "the economist", "new york times", "fortune", "forbes"];
+export function isCredibleOutlet(name: unknown) {
+  const s = String(name ?? "").toLowerCase().replace(/\s+/g, " ");
+  return s.length > 0 && CREDIBLE_OUTLETS.some((o) => s.includes(o));
+}
+
 export class FinnhubFetcher implements NewsFetcher {
   id = "finnhub";
   constructor(private key: string) {
@@ -139,6 +149,7 @@ export class FinnhubFetcher implements NewsFetcher {
   }
   private map(n: any): RawNews | null {
     if (!n.url || !n.datetime) return null;
+    if (!isCredibleOutlet(n.source)) return null; // not a recognised news house or official wire
     const rel = String(n.related ?? "")
       .split(",")
       .map((s) => s.trim().toUpperCase())

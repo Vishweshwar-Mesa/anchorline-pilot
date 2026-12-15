@@ -17,9 +17,10 @@ export interface Outcome {
 
 const POSITION_KEYS = ["max_position_pct", "sector_blocklist", "ticker_blocklist", "ticker_allowlist", "source_blocklist", "flatten_all", "end_pilot_early", "max_hold_days"];
 
-function describeChange(before: Record<string, any>, patch: Record<string, any>) {
-  return Object.entries(patch)
-    .map(([k, v]) => `${k}: ${JSON.stringify(before[k])} -> ${JSON.stringify(v)}`)
+/** Describes what was STORED (the after-state read back from the saved object), not what was asked for. */
+function describeChange(before: Record<string, any>, patch: Record<string, any>, after: Record<string, any>) {
+  return Object.keys(patch)
+    .map((k) => `${k}: ${JSON.stringify(before[k])} -> ${JSON.stringify(after[k])}`)
     .join("; ");
 }
 
@@ -58,10 +59,13 @@ export async function applyParsed(ctx: JobContext, emailId: string, from: string
   const parts: string[] = [];
   const out: Outcome = { status: "applied", text: "" };
   if (Object.keys(patch).length) {
+    // Idempotent on retry: if this email already produced a config version (a crash after the insert), report that one.
+    const prior = (await ctx.store.select("config_versions", { eq: { email_id: emailId } }))[0];
+    if (prior) return { status: "applied", text: `APPLIED: conditions version ${prior.version}: ${describeChange(prior.before ?? cfg, prior.patch ?? patch, prior.config ?? cfg)}. Effective from the next job run.`, config_version: prior.version, affectsPositions: Object.keys(prior.patch ?? patch).some((k) => POSITION_KEYS.includes(k)) };
     const next = applyPatch(cfg, patch as any);
     const version = cfgVersion + 1;
     await ctx.store.insert("config_versions", { version, config: next, patch, before: cfg, source: "email", email_id: emailId, applied_by: from, effective_from: ctx.now().toISOString(), note: p.summary });
-    parts.push(`conditions version ${version}: ${describeChange(cfg, patch)}`);
+    parts.push(`conditions version ${version}: ${describeChange(cfg, patch, next)}`);
     out.config_version = version;
     out.affectsPositions = Object.keys(patch).some((k) => POSITION_KEYS.includes(k));
     if ("stop_pct" in patch || "take_profit_pct" in patch) parts.push("new stop and take-profit levels apply to new fills; existing protective orders keep their levels");
@@ -69,7 +73,7 @@ export async function applyParsed(ctx: JobContext, emailId: string, from: string
   if (nextContract) {
     const cv = contractVersion + 1;
     await ctx.store.insert("format_contracts", { version: cv, contract: nextContract, source: "email", email_id: emailId });
-    parts.push(`report format version ${cv}: ${describeChange(contract, fmt)}`);
+    parts.push(`report format version ${cv}: ${describeChange(contract, fmt, nextContract)}`);
     out.contract_version = cv;
   }
   out.text = `APPLIED: ${parts.join(". ")}. Effective from the next job run.`;
@@ -117,8 +121,13 @@ export async function mailPollJob(ctx: JobContext, opts: { enforce?: (ctx: JobCo
       const messageId = parsed.messageId ?? `uid-${uidValidity}-${m.uid}`;
       const v = verifySender(m.raw, ctx.env.KARTHIK_EMAIL);
       const text = (parsed.text ?? "").slice(0, 20_000);
-      const [row] = await ctx.store.insertIgnore("emails", { message_id: messageId, imap_uid: m.uid, from_addr: v.from ?? (parsed.from?.value?.[0]?.address ?? null), subject: (parsed.subject ?? "").slice(0, 300), received_at: (parsed.date ?? ctx.now()).toISOString(), auth_results: v.authResults?.slice(0, 2000) ?? null, verified: v.verified, verify_reason: v.reason, body_text: text, status: "received" }, "message_id");
-      if (!row) continue; // already processed
+      let [row] = await ctx.store.insertIgnore("emails", { message_id: messageId, imap_uid: m.uid, from_addr: v.from ?? (parsed.from?.value?.[0]?.address ?? null), subject: (parsed.subject ?? "").slice(0, 300), received_at: (parsed.date ?? ctx.now()).toISOString(), auth_results: v.authResults?.slice(0, 2000) ?? null, verified: v.verified, verify_reason: v.reason, body_text: text, status: "received" }, "message_id");
+      if (!row) {
+        // Already seen. Resume it only if an earlier run stopped half-way (still "received"); otherwise it is done.
+        const [prev] = await ctx.store.select("emails", { eq: { message_id: messageId } });
+        if (!prev || prev.status !== "received") continue;
+        row = prev;
+      }
       let outcome: Outcome;
       if (!v.verified) {
         outcome = { status: "ignored", text: `Ignored and never acted on: ${v.reason}.` };
@@ -148,6 +157,16 @@ export async function mailPollJob(ctx: JobContext, opts: { enforce?: (ctx: JobCo
         const s = await sendTracked(ctx, "ack", `ack:${row.id}`, subj, body, contract, subj);
         await ctx.store.update("emails", { id: row.id }, { ack_sent: s.status === "sent" });
       }
+    }
+    // Retry acknowledgements that failed to send (mailbox hiccup) for verified emails from the last 3 days.
+    const since = new Date(ctx.now().getTime() - 3 * 86_400_000).toISOString();
+    for (const e of await ctx.store.select("emails", { eq: { verified: true, ack_sent: false }, gte: { received_at: since }, limit: 20 })) {
+      const [ob] = await ctx.store.select("outbound_emails", { eq: { dedupe_key: `ack:${e.id}` } });
+      if (!ob || ob.status !== "failed") continue;
+      const { contract } = await loadContract(ctx);
+      const r = await sendTracked(ctx, "ack", `ack:${e.id}`, ob.subject, ob.body, contract, ob.subject);
+      await ctx.store.update("emails", { id: e.id }, { ack_sent: r.status === "sent" });
+      results.push(`ack retry ${r.status}: ${String(e.subject ?? "").slice(0, 60)}`);
     }
     if (messages.length) await ctx.store.setState("imap_cursor", { uidValidity, lastUid: Math.max(lastUid, ...messages.map((m) => m.uid)) });
     if (enforce && opts.enforce) await opts.enforce(ctx);

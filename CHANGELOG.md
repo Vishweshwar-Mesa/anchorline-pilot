@@ -4,6 +4,28 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed (push for 20 completed trades, 15 Dec 21:00 IST)
+- **Wider universe, more buys a day, same risk rules.** Conditions version 3 (source system, owner decision): liquidity floor $50M -> $15M average daily dollar volume (on 15 Dec, 187 items were dropped for liquidity alone; a $5-8k position is under 0.06% of a $15M day), `max_new_entries_per_day` 8 -> 10 (the email ceiling). Unchanged: 10% per-stock cap, 15% cash floor, $5 price floor, 1-day hold, score floor 0.50. Full analyses a day 12 -> 24 (about $0.25 a day at most; $3 kill unchanged). Revert: insert a config version with 50M and 8; set 12 in `lib/config.ts`.
+- **SEC filings are read, not just their headings.** On 15 Dec, 182 items ended "unsure" because the model saw only the 8-K item number. Ingest now opens up to 90 filings (was 25), 3 at a time within SEC fair access, and passes the press-release exhibit or main document to the analyst.
+- **Credible outlets only from Finnhub.** Items are kept only from national news houses, wire services and official press-release wires (`CREDIBLE_OUTLETS` in `lib/news/sources.ts`); contributor and social content (e.g. SeekingAlpha pieces) is dropped before scoring. Test: `credible outlets only`.
+- **Model order in production.** The code default is Gemini primary, but the shadow run showed Gemini latency from 0.8 s to 27 s and a 60 s timeout on Flash, which would push the morning past the order window. Production runs Claude primary with Gemini as backup (`LLM_PRIMARY=anthropic`). Remove that variable to switch back.
+
+### Fixed (A-to-Z audit, 15 Dec)
+- **1-day hold would halt all buying the next morning.** A position held overnight counted as a hold breach, and any breach halts new entries. One day over (exit being sent in the same run) is now a warning; two days over (an exit already failed) stays a breach. Eval: `1-day hold (conditions v2)`.
+- **A same-day trade could be sold in the morning** if an enforce run (after Karthik's email) ran mid-session. Close-mode exits due today are left to final-flatten.
+- **final-flatten stopped at the first error.** Each trade now has its own try/catch; a 422 on cancelling a protective order is re-read instead of thrown; a failed exit marks the run partial so the cron handler retries it 15 s later. Eval: `final-flatten resilience`.
+- **Daily-loss switch could never fire with a flat book** (broker day change is ~0 before the open). It now also compares the last two closing snapshots and uses the worse. Evals: 2.5% loss halts, 0.5% control buys.
+- **Old reconciler breaches could halt a later day;** the state is now written every run with its date and only today's breaches count.
+- **First pass and full analysis shared one 09:10 ET stop;** first pass now stops 09:05, full analysis 09:20 (orders before 09:27).
+- **Trade reason said "sell at the close"**, but the exit is a market order in the afternoon. The text now says what happens. Guardrail 8.
+- **Cron handler:** report never sent on an unfinished decide from either cron; a failed decide no longer blocks the report (which says so); a failed mail-poll no longer marks the cron failed or stops self-continuation; `done` defaults to false.
+- **Store:** default select limit 1,000 -> 100,000 so spend and cap sums never undercount; `runOnce` reclaims a stale run with a conditional update so two callers cannot both run.
+- **Email:** an email left "received" by a crash is resumed; a config version already stored for that email is reused, never applied twice; failed acknowledgements are retried for 3 days; the ack describes the stored values.
+- **Guards:** live-host grep is case-insensitive; secret grep adds Alpaca live key ids, GitHub fine-grained tokens, Gmail app passwords and assigned secret values.
+
+### Changed
+- **Gemini is now the primary model; Claude is the backup** (owner decision 15 Dec 20:40 IST). The case brief PDF names no model vendor. First pass: Gemini 3.5 Flash-Lite; full analysis and email parsing: Gemini 3.5 Flash; Claude Haiku/Sonnet only when a Gemini call fails. Same schema validation and spend kill. Dashboard cost families renamed. Shadow run gained `SHADOW_AT` to test a pre-market morning during market hours. Tests: `Gemini primary, Claude backup`. Revert: `LLM_PRIMARY=anthropic` in Vercel. ADR 0008 update.
+
 ### Changed
 - **Owner decision 15 Dec 20:25 IST: "push for 20 trades".** The 15 Dec buys expired unfilled, leaving 3 trading days; at 6 buys a day the ceiling was 18. Conditions version 2 (source system, applied by owner decision): `max_new_entries_per_day` 6 -> 8, `max_hold_days` 3 -> 1 (sell at the same day's close, frees slots and cash daily). Operator field `max_llm_items_per_day` 400 -> 600 (389 used on 15 Dec). Score floor unchanged at 0.50: no weaker reasons. Both values are inside the email ceilings (10 buys, 1-5 days). Revert: insert a config version with 6 and 3; set 400 back in `lib/config.ts`.
 

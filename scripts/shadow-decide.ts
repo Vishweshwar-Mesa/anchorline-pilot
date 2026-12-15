@@ -25,7 +25,11 @@ async function main() {
   await db.exec(readFileSync("db/migrations/0001_init.sql", "utf8").replace("create extension if not exists pgcrypto;", ""));
   const store = new PostgresStore({ query: (sql, params) => db.query(sql, params as any[], { parsers: { 1700: (v: string) => parseFloat(v), 1082: (v: string) => v } }) as any });
   const mailer = new MockMailer();
-  const ctx = { ...buildContext(env), store, mailer, mailerError: undefined, env: readEnv(env as any) };
+  // SHADOW_AT (ISO time) runs the morning as if it were that moment (e.g. 08:15 ET), so it can be tested during market hours.
+  const at = process.env.SHADOW_AT ? Date.parse(process.env.SHADOW_AT) : NaN;
+  const started = Date.now();
+  const now = Number.isFinite(at) ? () => new Date(at + (Date.now() - started)) : () => new Date();
+  const ctx = { ...buildContext(env), store, mailer, mailerError: undefined, env: readEnv(env as any), now };
   if (!ctx.env.DRY_RUN) throw new Error("refusing: shadow run must be dry");
 
   console.log("setup:", JSON.stringify({ broker: !!ctx.broker, brokerError: ctx.brokerError, llm: !!ctx.llm, fetchers: ctx.fetchers.length, fetcherErrors: ctx.fetcherErrors }));

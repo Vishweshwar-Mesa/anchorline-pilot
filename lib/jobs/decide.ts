@@ -24,7 +24,9 @@ interface DecideState {
 }
 
 const OPG_CUTOFF_MIN = 9 * 60 + 27; // 9:27 ET: last moment to queue a buy for the open (no chasing intraday)
-const TRIAGE_STOP_MIN = 9 * 60 + 10; // stop scoring new items at 9:10 ET to leave time for orders
+// Separate deadlines so a slow first pass cannot use up the full-analysis window.
+const TRIAGE_STOP_MIN = 9 * 60 + 5; // first pass stops taking new items at 9:05 ET
+const THESIS_STOP_MIN = 9 * 60 + 20; // full analysis stops at 9:20 ET; entries must be queued before 9:27 ET
 const LIVE_TRADING_STATUSES = ["entry_submitted", "open", "exit_submitted"];
 
 export async function decideJob(ctx: JobContext): Promise<JobResult> {
@@ -200,9 +202,10 @@ async function scoreCandidates(ctx: JobContext, d: string, cfg: PilotConfig, kin
   let i = 0;
   while (i < todo.length) {
     if (timeLeft(ctx, t0) < 15_000) break;
-    if (etMinutes(ctx.now()) >= TRIAGE_STOP_MIN && etMinutes(ctx.now()) < 16 * 60) {
+    const stopAt = kind === "triage" ? TRIAGE_STOP_MIN : THESIS_STOP_MIN;
+    if (etMinutes(ctx.now()) >= stopAt && etMinutes(ctx.now()) < 16 * 60) {
       r.stopped = true;
-      r.note = "stopped scoring at 9:10 ET to keep the order window";
+      r.note = `stopped ${kind} at ${Math.floor(stopAt / 60)}:${String(stopAt % 60).padStart(2, "0")} ET to keep the order window`;
       for (const c of todo.slice(i)) await ctx.store.update("candidates", { id: c.id }, { status: "rejected", reject_reason: "not scored before the order window closed" });
       break;
     }
@@ -300,7 +303,9 @@ export async function planExits(ctx: JobContext, d: string, cfg: PilotConfig, ca
     }
     let reason: string | null = null;
     let detail = "";
-    const act = rec.actions.find((a) => a.trade_id === t.id && a.kind === "exit");
+    let act = rec.actions.find((a) => a.trade_id === t.id && a.kind === "exit");
+    // A trade planned to be sold before today's close is final-flatten's job: never sell it in the morning or mid-session.
+    if (act?.reason === "hold_limit" && t.planned_exit_mode === "close" && t.planned_exit_date === d) act = undefined;
     if (t.planned_exit_mode === "open" && t.planned_exit_date <= d) {
       reason = "time";
       detail = `planned exit at the open of ${t.planned_exit_date}`;
@@ -344,7 +349,7 @@ export async function planExits(ctx: JobContext, d: string, cfg: PilotConfig, ca
     out.exits.push(`${t.ticker}: sell ${Math.floor(pos.qty)} (${reason}: ${detail}) -> ${r.status}`);
   }
   for (const a of rec.actions.filter((x) => x.reason === "unknown_position")) out.warnings.push(`${a.ticker}: position with no reason-ledger row; not traded automatically, reported to Karthik`);
-  if (rec.breaches.length) await ctx.store.setState("reconciler_breaches", { date: d, breaches: rec.breaches });
+  await ctx.store.setState("reconciler_breaches", { date: d, breaches: rec.breaches, warnings: rec.warnings, at: ctx.now().toISOString() });
   await logEvent(ctx, { job: "decide", step: "exits", output: JSON.stringify(out).slice(0, 3500), level: rec.breaches.length ? "halt" : "info" });
   return out;
 }
@@ -366,8 +371,17 @@ export async function placeEntries(ctx: JobContext, d: string, cfg: PilotConfig,
   }
   const account = await ctx.broker.account();
   const positions = await ctx.broker.positions();
-  const breaches = (await ctx.store.getState<{ date: string; breaches: string[] }>("reconciler_breaches")) ?? { date: "", breaches: [] };
-  const kill = evaluateKillSwitches({ equity: account.equity, lastEquity: account.last_equity, llmSpendToday: await llmSpend(ctx, d), cfg, reconcilerBreaches: breaches.breaches, paperUrlOk: true });
+  const stored = (await ctx.store.getState<{ date: string; breaches: string[] }>("reconciler_breaches")) ?? { date: "", breaches: [] };
+  const todaysBreaches = stored.date === d ? stored.breaches : [];
+  // Daily-loss switch: with a 1-day hold the book is flat before the open, so the broker's day change is ~0.
+  // Also compare the last two closing snapshots, and use whichever day change is worse.
+  const closes = (await ctx.store.select("equity_snapshots", { order: { col: "taken_at", asc: false }, limit: 40 })).filter((x) => x.trade_date < d && (x.label === "settle" || x.label === "baseline"));
+  const lastClose = closes[0];
+  const prevClose = lastClose ? closes.find((x) => x.trade_date < lastClose.trade_date) : undefined;
+  const brokerPct = account.last_equity > 0 ? (account.equity - account.last_equity) / account.last_equity : 0;
+  const closePct = lastClose && prevClose && Number(prevClose.equity) > 0 ? (Number(lastClose.equity) - Number(prevClose.equity)) / Number(prevClose.equity) : 0;
+  const [eqNow, eqPrev] = closePct < brokerPct && lastClose && prevClose ? [Number(lastClose.equity), Number(prevClose.equity)] : [account.equity, account.last_equity];
+  const kill = evaluateKillSwitches({ equity: eqNow, lastEquity: eqPrev, llmSpendToday: await llmSpend(ctx, d), cfg, reconcilerBreaches: todaysBreaches, paperUrlOk: true });
   out.kill = kill;
 
   const allTrades = await ctx.store.select("trades", { eq: { dry_run: dry } });
@@ -453,7 +467,7 @@ export async function placeEntries(ctx: JobContext, d: string, cfg: PilotConfig,
       `Event type: ${c.event_type}. Thesis: ${thesis.join(" ")}`,
       `Score ${g.score.toFixed(3)} = 0.35 x materiality ${input.materiality.toFixed(2)} + 0.25 x confidence ${input.confidence.toFixed(2)} + 0.25 x source trust ${input.source_trust.toFixed(2)} + 0.15 x event prior ${input.event_prior.toFixed(2)}; threshold ${pace.effectiveMinScore.toFixed(2)}.`,
       `Size ${g.size.pct}% of equity, ${g.size.qty} shares at about $${input.price!.toFixed(2)}; cash after about $${g.size.est_cash_after.toFixed(2)}.`,
-      `Exit plan: sell at the ${exit.mode} of ${exit.date}, or earlier on a ${cfg.stop_pct}% stop, a ${cfg.take_profit_pct}% take-profit, or adverse news.`,
+      `Exit plan: ${exit.mode === "close" ? `sell with a market order in the afternoon of ${exit.date}, before the close` : `sell with a market order queued for the open of ${exit.date}`}, or earlier on a ${cfg.stop_pct}% stop, a ${cfg.take_profit_pct}% take-profit, or adverse news.`,
       `Risks flagged: ${(a.risk_flags ?? []).join(", ") || "none"}.`,
     ].join("\n");
     const [trade] = await ctx.store.insertIgnore(

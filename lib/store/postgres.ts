@@ -115,7 +115,7 @@ export class PostgresStore implements Store {
     if (o.in && o.in.values.length === 0) return [];
     const params: unknown[] = [];
     const order = o.order ? `order by ${id(o.order.col)} ${o.order.asc === false ? "desc" : "asc"}` : "";
-    params.push(o.limit ?? 1000);
+    params.push(o.limit ?? 100_000); // spend and cap checks sum whole days: a low default would undercount them
     const limitIdx = params.length;
     const where = this.where(o, params);
     return this.q(`select * from ${id(table)} ${where} ${order} limit $${limitIdx}`, params);

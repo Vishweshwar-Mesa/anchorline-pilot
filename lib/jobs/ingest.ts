@@ -28,10 +28,21 @@ export async function ingestOnce(ctx: JobContext, job: string): Promise<FetchOut
       try {
         let items: RawNews[] = await f.fetch(since, now);
         if (f.id === "sec_edgar_8k" && ctx.secUserAgent) {
-          // enrich a bounded number of filings with their press-release text (fair access: sequential, small)
-          const enriched: RawNews[] = [];
-          for (const [i, it] of items.entries()) enriched.push(i < 25 ? await enrichEdgar(it, ctx.secUserAgent) : it);
-          items = enriched;
+          // Read the filing itself (press-release exhibit or main document) so the analyst judges substance, not the item
+          // heading: on 15 Dec, 182 filings were "unsure" from headings alone. SEC fair access is 10 requests/s: 3 filings
+          // at a time (2 requests each) stays under it. Bounded to 90 filings and ~25 s so ingest fits a decide chunk.
+          const ua = ctx.secUserAgent;
+          const limit = Math.min(items.length, 90);
+          const tEnd = Date.now() + 25_000;
+          let next = 0;
+          await Promise.all(
+            Array.from({ length: 3 }, async () => {
+              while (next < limit && Date.now() < tEnd) {
+                const i = next++;
+                items[i] = await enrichEdgar(items[i], ua);
+              }
+            }),
+          );
         }
         let stored = 0;
         for (let i = 0; i < items.length; i += 200) {

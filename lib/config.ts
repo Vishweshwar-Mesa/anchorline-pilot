@@ -85,7 +85,7 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): PilotConfig
     take_profit_pct: 6,
     min_materiality: 0.5,
     min_price: 5,
-    min_adv_usd: 50_000_000,
+    min_adv_usd: 15_000_000, // $15M+ a day: a $5-8k position stays under 0.06% of daily volume (widened 15 Dec for more names)
     max_preopen_move_pct: 6,
     max_news_age_hours: 30,
     sector_blocklist: [],
@@ -104,7 +104,7 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): PilotConfig
     drawdown_halt_pct: 5,
     required_completed_trades: 20,
     max_llm_items_per_day: 600, // 15 Dec owner decision "push for 20" (was 400; 389 used on 15 Dec)
-    max_thesis_per_day: 12,
+    max_thesis_per_day: 24, // full analyses a day: room for up to 10 entries after gate rejections
   };
 }
 

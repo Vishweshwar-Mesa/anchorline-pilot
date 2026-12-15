@@ -13,3 +13,8 @@ Owner rule: burn as low as possible and never a model above Sonnet. Implemented:
 ## Update 15 Dec 2026: Gemini as backup (owner request)
 
 Anthropic stays primary. `FallbackProvider` sends a call to Google Gemini only when the Anthropic call itself failed (API error, rate limit, no credit, timeout, refusal); a bad or invalid answer is not retried, so cost never doubles. Haiku work maps to `GEMINI_FAST_MODEL` (default `gemini-3.5-flash-lite`), Sonnet work to `GEMINI_MODEL` (default `gemini-3.5-flash`); only Flash-class ids are accepted (`isAllowedGeminiModel`), Pro is never called. Gemini answers pass the same zod validation and count toward the same daily kill (priced at upper-end Flash list prices). Every backup call is logged in `llm_calls` with the Gemini model id and a `backup used` note.
+
+
+## Update 15 Dec 2026, 20:40 IST: Gemini primary, Claude backup (owner decision)
+
+The owner asked for Gemini as the primary model unless the case brief names Anthropic. The case PDF ("AI with Mihirr Sose, Term 2 End-term Build: Anchorline Capital") names no model or vendor; Anthropic appeared only in the build prompt. So the order is now Gemini first: the first pass runs on `gemini-3.5-flash-lite`, the full analysis and email parsing on `gemini-3.5-flash`; Claude (Haiku for the first pass, Sonnet for the rest) is called only when the Gemini call itself fails. Config keeps naming roles by their Claude ids, and `FallbackProvider` maps each role to each provider's model. Gemini Flash time limit 45 s (measured ~31 s), Flash-Lite 20 s; the cron handler starts chunks only in its first 150 s so a slow call plus its backup still ends inside 300 s. Same validation, same $1 alert / $3 kill. Revert without code: set `LLM_PRIMARY=anthropic` in Vercel.
