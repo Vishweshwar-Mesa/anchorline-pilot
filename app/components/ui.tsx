@@ -1,34 +1,46 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { fmtIst } from "./format";
-import ThemeToggle from "./ThemeToggle";
 
-const TABS = [
-  { key: "karthik", href: "/karthik", label: "Karthik" },
-  { key: "family", href: "/family/07", label: "Family" },
-  { key: "owner", href: "/owner", label: "Owner" },
-] as const;
-
-export function TopBar({ active, updated }: { active?: "karthik" | "family" | "owner" | "demo"; updated?: string | null }) {
+/** Page title block: one H1, a plain sub-line, optional chips on the right. */
+export function PageHead({ title, sub, eyebrow, aside }: { title: string; sub?: ReactNode; eyebrow?: string; aside?: ReactNode }) {
   return (
-    <header className="topbar">
-      <a className="skip" href="#main">Skip to content</a>
-      <div className="topbar-inner">
-        <Link className="brand" href="/">Anchorline Capital pilot</Link>
-        <nav aria-label="Views">
-          <ul className="tabs">
-            {TABS.map((t) => (
-              <li key={t.key}>
-                <Link href={t.href} aria-current={active === t.key ? "page" : undefined}>{t.label}</Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <span className="badge">PAPER MONEY, NOT INVESTMENT ADVICE</span>
-        <span className="updated">last updated {updated ? fmtIst(updated) : "- (no data yet)"}</span>
-        <ThemeToggle />
+    <div className="page-head">
+      <div>
+        {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
+        <h1>{title}</h1>
+        {sub ? <p className="muted small">{sub}</p> : null}
       </div>
-    </header>
+      {aside ? <div className="page-head-aside">{aside}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * On a failed database read: during the build, render the error state (the page revalidates in 30 s);
+ * at run time, throw, so incremental regeneration keeps serving the last good page. A page that has never
+ * rendered falls through to app/error.tsx, which shows a friendly error state.
+ */
+export function loadFailed(r: { error: string; loadedAt: string }): ReactNode {
+  if (process.env.NEXT_PHASE === "phase-production-build") return <LoadError error={r.error} loadedAt={r.loadedAt} />;
+  throw new Error(`Could not load: ${r.error}`);
+}
+
+/** Progress toward the required completed trades (completed = bought and sold, sell filled), with days left. */
+export function Progress({ completed, required, daysLeft, open, pilotEnd = "2026-12-18", compact }: { completed: number; required: number; daysLeft: number; open?: number; pilotEnd?: string; compact?: boolean }) {
+  const pct = Math.min(100, (completed / Math.max(1, required)) * 100);
+  const end = new Date(`${pilotEnd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return (
+    <div className={`progress${compact ? " compact" : ""}`}>
+      <div className="progress-top">
+        <span className="kpi-label">Completed trades</span>
+        <span className="xsmall muted">{daysLeft} trading day{daysLeft === 1 ? "" : "s"} left to {end}</span>
+      </div>
+      <div className="progress-num"><span className="num">{completed}</span><span className="muted"> / {required}</span></div>
+      <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={required} aria-valuenow={completed} aria-label={`Completed trades ${completed} of ${required}`}>
+        <span style={{ width: `${pct}%` }} />
+      </div>
+      <div className="xsmall muted">Completed means bought and sold, with the sell filled.{open != null ? ` ${open} open now.` : ""} A trade without a good reason is never made to reach the number.</div>
+    </div>
   );
 }
 

@@ -43,11 +43,13 @@ export default function Motion() {
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         const main = document.querySelector("main");
         if (!main) return;
-        const blocks = gsap.utils.toArray<HTMLElement>(main.querySelectorAll("[data-anim], .kpi, .card, .tcard, .view-card"));
+        // Automated browsers (evaluators, crawlers, screenshot tools) never scroll: show them the finished page, no motion.
+        if (navigator.webdriver || /HeadlessChrome|bot|crawl|spider|Lighthouse/i.test(navigator.userAgent)) return;
+        const blocks = gsap.utils.toArray<HTMLElement>(main.querySelectorAll("[data-anim], .kpi, .card, .tcard, .view-card, .fam-card"));
         const vh = window.innerHeight;
         const above = blocks.filter((b) => b.getBoundingClientRect().top < vh);
         const below = blocks.filter((b) => b.getBoundingClientRect().top >= vh);
-        gsap.from(above, { y: 18, autoAlpha: 0, duration: 0.6, ease: "power3.out", stagger: 0.05, clearProps: "transform,opacity,visibility" });
+        if (above.length) gsap.from(above, { y: 18, autoAlpha: 0, duration: 0.6, ease: "power3.out", stagger: 0.05, clearProps: "transform,opacity,visibility" });
         if (below.length) {
           gsap.set(below, { y: 24, autoAlpha: 0 });
           ScrollTrigger.batch(below, { start: "top 92%", once: true, onEnter: (b) => gsap.to(b, { y: 0, autoAlpha: 1, duration: 0.6, ease: "power3.out", stagger: 0.06, clearProps: "transform,opacity,visibility" }) });
@@ -66,6 +68,17 @@ export default function Motion() {
         main.querySelectorAll("path.viz-line.dashed, .viz-dot, .viz-conn").forEach((el) => { gsap.set(el, { autoAlpha: 0 }); inView(el, () => gsap.to(el, { autoAlpha: 1, duration: 0.6, delay: 0.5 })); });
         main.querySelectorAll(".viz-bar").forEach((el, i) => { gsap.set(el, { scaleY: 0, transformOrigin: "50% 100%" }); inView(el, () => gsap.to(el, { scaleY: 1, duration: 0.7, delay: (i % 12) * 0.03, ease: "power3.out" })); });
         main.querySelectorAll(".hb-fill, .split-seg, .bullet-fill, .scorebar > span, .pipe-fill").forEach((el, i) => { gsap.set(el, { scaleX: 0, transformOrigin: "0% 50%" }); inView(el, () => gsap.to(el, { scaleX: 1, duration: 0.8, delay: (i % 10) * 0.04, ease: "power3.out" })); });
+
+        // Safety net: nothing may stay hidden. Whatever has not been revealed after 1.5 s (a print, a long screenshot,
+        // a jump link, a tab opened in the background) is shown at once.
+        const reveal = window.setTimeout(() => {
+          ScrollTrigger.getAll().forEach((t) => t.kill());
+          gsap.to([...below, ...main.querySelectorAll(".viz-dot, .viz-conn, path.viz-line.dashed")], { y: 0, autoAlpha: 1, duration: 0.3, overwrite: true, clearProps: "transform,opacity,visibility" });
+          gsap.to(main.querySelectorAll(".viz-bar"), { scaleY: 1, duration: 0.3, overwrite: true });
+          gsap.to(main.querySelectorAll(".hb-fill, .split-seg, .bullet-fill, .scorebar > span, .pipe-fill"), { scaleX: 1, duration: 0.3, overwrite: true });
+          main.querySelectorAll<SVGPathElement>("path.viz-line:not(.dashed), path[data-draw]").forEach((p) => gsap.to(p, { strokeDashoffset: 0, duration: 0.3, overwrite: true }));
+        }, 1500);
+        return () => window.clearTimeout(reveal);
       });
       return () => mm.revert();
     },

@@ -12,12 +12,21 @@ import { MemoryStore } from "../lib/store/memory";
 import { PostgresStore } from "../lib/store/postgres";
 import { Store } from "../lib/store/types";
 import { readFileSync } from "node:fs";
+import { afterEach } from "vitest";
+
+// Each world opens its own in-process Postgres; close them after every test so memory does not build up across the run
+// (unclosed instances made later cases 50-100x slower and tripped the 20 s timeout).
+const openDbs: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(openDbs.splice(0).map((d) => d.close().catch(() => undefined)));
+});
 
 /** EVAL_STORE=pglite runs every eval against real Postgres (PGlite + the real migration) instead of memory. */
 async function makeStore(): Promise<Store> {
   if (process.env.EVAL_STORE !== "pglite") return new MemoryStore();
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
+  openDbs.push(db);
   await db.exec(readFileSync("db/migrations/0001_init.sql", "utf8").replace("create extension if not exists pgcrypto;", ""));
   await db.exec("delete from event_type_stats; delete from sources;");
   return new PostgresStore({ query: (sql, params) => db.query(sql, params as any[], { parsers: { 1700: (v: string) => parseFloat(v), 1082: (v: string) => v } }) as any });

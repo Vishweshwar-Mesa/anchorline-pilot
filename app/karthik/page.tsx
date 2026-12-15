@@ -2,10 +2,15 @@ import { loadKarthik, KarthikData } from "@/lib/dashboard/data";
 import { Delta, fmtIst, fmtNum, fmtPct, fmtUsd } from "../components/format";
 import { Bullet, Dumbbell, HBars, LineChart, StackedBars } from "../components/charts";
 import { Sparkline, SplitBar } from "../components/spark";
-import { Card, Expand, Kpi, LoadError, TableWrap, TopBar, staleText } from "../components/ui";
+import Link from "next/link";
+import { COST_FAMILIES } from "@/lib/dashboard/data";
+import { Card, Expand, Kpi, PageHead, TableWrap, loadFailed, staleText } from "../components/ui";
 
 export const revalidate = 30; // public pages: at most one database read per 30 s per page, so crawlers or refresh loops cannot starve the jobs
-export const metadata = { title: "Karthik view - Anchorline Capital pilot" };
+export const metadata = { title: "Karthik - Anchorline Capital Pilot" };
+
+/** Number or null: an unknown value stays unknown (Number(null) would show as 0). */
+const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 const STATUS_LABEL: Record<string, string> = {
   planned: "planned",
@@ -20,28 +25,14 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default async function KarthikPage() {
   const r = await loadKarthik();
-  if (!r.ok) {
-    return (
-      <>
-        <TopBar active="karthik" />
-        <main id="main">
-          <div className="page-head"><h1>Karthik: every trade and why</h1></div>
-          <LoadError error={r.error} loadedAt={r.loadedAt} />
-        </main>
-      </>
-    );
-  }
+  if (!r.ok) return <main id="main"><PageHead title="Karthik: every trade and why" />{loadFailed(r)}</main>;
   const d = r.data;
   const s = d.summary;
   const stale = staleText(s.asOf);
   return (
     <>
-      <TopBar active="karthik" updated={s.lastUpdated} />
       <main id="main">
-        <div className="page-head">
-          <h1>Karthik: every trade and why</h1>
-          <p className="muted small">Conditions version {d.version ?? "-"}. Figures as of {fmtIst(s.asOf)}. Times in IST. Paper money.</p>
-        </div>
+        <PageHead eyebrow="Investment head" title="Karthik: every trade and why" sub={<>Conditions version {d.version ?? "-"}. Figures as of {fmtIst(s.asOf)}. Times in IST.</>} aside={<><Link className="chip" href="/committee">Committee</Link><Link className="chip" href="/admin/orders">Orders</Link><Link className="chip" href="/admin/runs">Job runs</Link><Link className="chip" href="/admin/roi">Cost and ROI</Link><Link className="chip" href="/admin/logs">Logs</Link></>} />
         <Halts d={d} />
         <div className="grid" style={{ marginBottom: 16 }}>
           <Kpi label="Portfolio value" value={<span className="num">{fmtUsd(s.equity)}</span>} note={<>{s.equity == null ? "first snapshot after the US open" : `cash ${fmtUsd(s.cash)}`}<Sparkline values={s.curve.map((p) => p.equity)} /></>} />
@@ -72,20 +63,50 @@ export default async function KarthikPage() {
 
           <TradeCards d={d} />
 
+          <div className="col-12 cols-2">
+            <div className="stack">
           <Card title="Why ideas were not traded" id="reasons" span="col-6" empty={d.reasons.length ? false : "Nothing rejected yet."} aside={d.candDate ? <span className="xsmall muted">US {d.candDate}</span> : null}>
             <p className="card-sub">Every rejected idea has one recorded reason. Hover a bar for the count.</p>
             <HBars title="Rejected candidates by reason" rows={d.reasons.slice(0, 10).map((r) => ({ label: r.label, value: r.count }))} />
             <Rejected d={d} />
           </Card>
-          <Trust d={d} />
-          <Costs d={d} />
-          <Positions d={d} />
-          <Conditions d={d} />
-          <Emails d={d} />
+              <Trust d={d} />
+              <Emails d={d} />
+            </div>
+            <div className="stack">
+              <SourceResults d={d} />
+              <Costs d={d} />
+              <Positions d={d} />
+              <Conditions d={d} />
+            </div>
+          </div>
           <Health d={d} />
         </div>
       </main>
     </>
+  );
+}
+
+function SourceResults({ d }: { d: KarthikData }) {
+  return (
+    <Card title="Results by news source" id="sources" span="col-6" aside={<Link className="xsmall" href="/admin/sources">Sources and learning</Link>}>
+      <TableWrap caption="Trades, completed trades, win rate against SPY, average return and trust for each source">
+        <thead><tr><th>Source</th><th className="r">Trades</th><th className="r">Completed</th><th className="r">Beat SPY</th><th className="r">Avg return</th><th className="r">Trust start to now</th></tr></thead>
+        <tbody>
+          {d.sourceResults.map((x) => (
+            <tr key={x.id}>
+              <td className="small">{x.name}<div className="mono muted">{x.id}</div>{x.blocked ? <span className="chip bad">blocked by you</span> : null}{x.fetch && x.fetch !== "ok" ? <span className="chip warn">feed {x.fetch}</span> : null}</td>
+              <td className="r">{x.trades}{x.notFilled ? <div className="xsmall muted">{x.notFilled} not filled</div> : null}</td>
+              <td className="r">{x.completed}</td>
+              <td className="r">{x.winRate == null ? <span className="muted" title="no completed trade yet">-</span> : `${x.winRate.toFixed(0)}%`}</td>
+              <td className="r"><Delta value={x.avgReturn} unknownReason="no completed trade yet" /></td>
+              <td className="r">{x.prior.toFixed(2)} to {x.trust.toFixed(3)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </TableWrap>
+      <p className="xsmall muted" style={{ marginTop: 8 }}>To stop buying from a source, email the pilot mailbox, for example: &quot;Block finnhub as a source.&quot; It becomes the <span className="mono">source_blocklist</span> condition, is confirmed by reply, and shows in Conditions history. A dash means no completed trade from that source yet.</p>
+    </Card>
   );
 }
 
@@ -123,18 +144,19 @@ function TradeCards({ d }: { d: KarthikData }) {
           const checks: { pass: boolean }[] = t.gate_result?.checks ?? [];
           const passed = checks.filter((c) => c.pass).length;
           const closed = t.status === "closed";
+          const minUsed = num(t.gate_result?.min_score) ?? d.cfg.min_score;
           return (
             <article key={t.id} className="tcard" aria-label={`${t.ticker} trade`}>
               <div className="tcard-top">
                 <span className="tcard-ticker mono" style={{ fontSize: "var(--fs-20)" }}>{t.ticker}</span>
-                <span className={`chip ${closed ? (Number(t.excess_return_pct) > 0 ? "good" : "bad") : t.status === "not_filled" || t.status === "rejected" ? "bad" : ""}`}>{STATUS_LABEL[t.status] ?? t.status}{t.dry_run ? " (dry run)" : ""}</span>
+                <span className={`chip ${closed ? ((num(t.excess_return_pct) ?? 0) > 0 ? "good" : num(t.excess_return_pct) == null ? "" : "bad") : t.status === "not_filled" || t.status === "rejected" ? "bad" : ""}`}>{STATUS_LABEL[t.status] ?? t.status}{t.dry_run ? " (dry run)" : ""}</span>
               </div>
               <div className="tcard-head">{t.headline}</div>
               <div className="tcard-meta"><span>{t.source_id}</span><span>·</span><span>news {fmtIst(t.news_published_at)}</span><span>·</span><a href={t.source_url} target="_blank" rel="noopener noreferrer">source<span className="sr-only"> (opens in a new tab)</span></a></div>
-              <div className="xsmall muted">Score {Number(t.score).toFixed(3)} (line = minimum {d.cfg.min_score})</div>
-              <div className="scorebar" aria-hidden="true"><span style={{ width: `${Math.min(100, Number(t.score) * 100)}%` }} /><i style={{ left: `${d.cfg.min_score * 100}%` }} /></div>
+              <div className="xsmall muted">Score {Number(t.score).toFixed(3)} (line = minimum {minUsed} when decided)</div>
+              <div className="scorebar" aria-hidden="true"><span style={{ width: `${Math.min(100, Number(t.score) * 100)}%` }} /><i style={{ left: `${minUsed * 100}%` }} /></div>
               <div className="tcard-meta"><span>{passed}/{checks.length} rules passed</span><span>·</span><span>{t.target_qty ?? t.qty} shares planned</span><span>·</span><span>sell by {t.planned_exit_date ?? "-"}</span></div>
-              {closed ? <div className="small">Result <Delta value={Number(t.pnl_usd)} kind="usd" /> (<Delta value={Number(t.return_pct)} />), vs SPY {fmtPct(t.excess_return_pct == null ? null : Number(t.excess_return_pct))}{t.exit_reason ? `, exit: ${t.exit_reason}` : ""}</div> : null}
+              {closed ? <div className="small">Result <Delta value={num(t.pnl_usd)} kind="usd" unknownReason="not recorded" /> (<Delta value={num(t.return_pct)} unknownReason="not recorded" />), vs SPY {fmtPct(num(t.excess_return_pct))}{t.exit_reason ? `, exit: ${t.exit_reason}` : ""}</div> : null}
               <Expand summary="Full written reason"><div className="reason">{t.reason}</div></Expand>
             </article>
           );
@@ -169,7 +191,7 @@ function TradeLedger({ d }: { d: KarthikData }) {
                 </td>
                 <td className="xsmall">{t.source_id}</td>
                 <td className="r">{Number(t.score).toFixed(3)}</td>
-                <td className="r">{Number(t.trust_used).toFixed(2)}</td>
+                <td className="r">{num(t.trust_used)?.toFixed(2) ?? "-"}</td>
                 <td>
                   <span className={`chip ${passed === checks.length && checks.length ? "good" : "bad"}`}>{passed}/{checks.length} passed</span>
                   <Expand summary="Checks">
@@ -182,7 +204,7 @@ function TradeLedger({ d }: { d: KarthikData }) {
                   )) : <span className="muted">no orders</span>}
                   {t.fills.map((f: any) => <div key={f.id}>fill {f.side} {f.qty} at {fmtUsd(Number(f.price))} {fmtIst(f.filled_at)}</div>)}
                 </td>
-                <td className="r">{t.status === "closed" ? <><Delta value={Number(t.pnl_usd)} kind="usd" /><div className="xsmall"><Delta value={Number(t.return_pct)} /></div><div className="xsmall muted">vs SPY {fmtPct(t.excess_return_pct == null ? null : Number(t.excess_return_pct))}</div></> : <span className="muted xsmall">open or not filled</span>}</td>
+                <td className="r">{t.status === "closed" ? <><Delta value={num(t.pnl_usd)} kind="usd" unknownReason="not recorded" /><div className="xsmall"><Delta value={num(t.return_pct)} unknownReason="not recorded" /></div><div className="xsmall muted">vs SPY {fmtPct(num(t.excess_return_pct))}</div></> : <span className="muted xsmall">{STATUS_LABEL[t.status] ?? t.status}</span>}</td>
               </tr>
             );
           })}
@@ -234,7 +256,7 @@ function Trust({ d }: { d: KarthikData }) {
       {hist.length ? (
         <TableWrap caption="Every trust change (text alternative to a chart)">
           <thead><tr><th>Time</th><th>Source</th><th className="r">Before</th><th className="r">After</th><th>Result vs SPY</th></tr></thead>
-          <tbody>{hist.slice().reverse().map((h: any) => <tr key={h.id}><td className="nowrap xsmall">{fmtIst(h.created_at)}</td><td className="xsmall">{h.entity_id}</td><td className="r">{Number(h.before).toFixed(3)}</td><td className="r">{Number(h.after).toFixed(3)}</td><td><Delta value={Number(h.excess_return_pct)} /> {h.win ? "win" : "loss"}</td></tr>)}</tbody>
+          <tbody>{hist.slice().reverse().map((h: any) => <tr key={h.id}><td className="nowrap xsmall">{fmtIst(h.created_at)}</td><td className="xsmall">{h.entity_id}</td><td className="r">{Number(h.before).toFixed(3)}</td><td className="r">{Number(h.after).toFixed(3)}</td><td><Delta value={num(h.excess_return_pct)} unknownReason="not recorded" /> {h.win == null ? "" : h.win ? "win" : "loss"}</td></tr>)}</tbody>
         </TableWrap>
       ) : <div className="state">No trust changes yet. Weights move after the first trade closes.</div>}
     </Card>
@@ -257,7 +279,7 @@ function Costs({ d }: { d: KarthikData }) {
       </div>
       {d.costSeries.length ? (
         <div style={{ marginTop: 12 }}>
-          <StackedBars title="Model spend per US day by model family" rows={d.costSeries} keys={([{ key: "Haiku (first pass)", slot: 1 }, { key: "Sonnet (full analysis)", slot: 2 }, { key: "Gemini (backup)", slot: 3 }] as { key: string; slot: 1 | 2 | 3 }[]).filter((k) => d.costSeries.some((r) => Number((r as any)[k.key] ?? 0) > 0))} refLines={[{ value: d.cfg.daily_llm_alert_usd, label: "alert" }]} />
+          <StackedBars title="Model spend per US day by model family" rows={d.costSeries} keys={([{ key: COST_FAMILIES[0], slot: 1 }, { key: COST_FAMILIES[1], slot: 2 }, { key: COST_FAMILIES[2], slot: 3 }] as { key: string; slot: 1 | 2 | 3 }[]).filter((k) => d.costSeries.some((r) => Number((r as any)[k.key] ?? 0) > 0))} refLines={[{ value: d.cfg.daily_llm_alert_usd, label: "alert" }]} />
         </div>
       ) : null}
       <Expand summary="Show spend per day and model as a table">
@@ -307,7 +329,7 @@ function Emails({ d }: { d: KarthikData }) {
       {other.length ? (
         <TableWrap caption="Unverified emails: stored, never acted on, never replied to">
           <thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Why ignored</th></tr></thead>
-          <tbody>{other.map((e) => <tr key={e.id}><td className="nowrap xsmall">{fmtIst(e.received_at)}</td><td className="xsmall">{e.from_addr ?? "unknown"}</td><td className="small">{e.subject}</td><td className="xsmall">{e.verify_reason}</td></tr>)}</tbody>
+          <tbody>{other.map((e) => <tr key={e.id}><td className="nowrap xsmall">{fmtIst(e.received_at)}</td><td className="xsmall">{e.from_addr ?? "unknown"}</td><td className="xsmall muted">hidden</td><td className="xsmall">{e.verify_reason}</td></tr>)}</tbody>
         </TableWrap>
       ) : <div className="state">None.</div>}
       <h3 style={{ marginTop: 12 }}>Sent by the system</h3>
@@ -348,7 +370,7 @@ function Health({ d }: { d: KarthikData }) {
       </div>
       <p className="xsmall muted" style={{ marginTop: 8 }}>
         Reconciler {b?.at ? `checked ${fmtIst(b.at)}` : "not run yet"}: {b?.breaches?.length ? `${b.breaches.length} breach(es)` : "no breach"}
-        {b?.warnings?.length ? `; warnings: ${b.warnings.join("; ")}` : ""}. Job freshness as JSON: <a href="/api/health">/api/health</a>.
+        {b?.warnings?.length ? `; warnings: ${b.warnings.join("; ")}` : ""}. Job freshness as JSON: <a href="/api/health">/api/health</a>. Each day and each missed run: <Link href="/admin/runs">Job runs</Link>.
       </p>
     </Card>
   );

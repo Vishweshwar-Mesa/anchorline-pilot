@@ -3,19 +3,19 @@ import { loadKarthik } from "@/lib/dashboard/data";
 import { Delta, fmtIst, fmtUsd } from "./components/format";
 import Pipeline, { type Stage } from "./components/Pipeline";
 import { Sparkline } from "./components/spark";
-import { TopBar } from "./components/ui";
+import { PageHead, Progress, loadFailed } from "./components/ui";
 
 export const revalidate = 30; // public pages: at most one database read per 30 s per page, so crawlers or refresh loops cannot starve the jobs
 
-/** Today's schedule in IST (from .github/workflows/jobs.yml, primary runs). */
+/** Today's schedule in IST (Vercel Cron, vercel.json; each fires within its hour). See /admin/runs. */
 const SCHEDULE = [
-  { at: "17:33", job: "Read the news", detail: "EDGAR, Alpaca News, Finnhub, PR Newswire" },
-  { at: "18:43", job: "Decide", detail: "score every item, run the risk rules, plan orders" },
-  { at: "19:32", job: "Evening report", detail: "email to Karthik before the open" },
-  { at: "20:00", job: "US market opens", detail: "planned buys fill" },
-  { at: "20:33", job: "After open", detail: "record fills, set stops, first snapshot" },
-  { at: "01:34", job: "Final exits", detail: "sell what is due before the close" },
-  { at: "03:01", job: "Settle", detail: "close the day, compare with SPY, update trust" },
+  { at: "17:30", job: "Check email", detail: "follow verified condition changes from Karthik" },
+  { at: "18:30", job: "Read the news and decide", detail: "four feeds, score every item, run the risk rules, queue buys (runs within the hour)" },
+  { at: "19:30", job: "Evening report", detail: "email to Karthik right after decide, before the open" },
+  { at: "20:00", job: "US market opens", detail: "queued buys fill" },
+  { at: "20:30", job: "After open", detail: "record fills, set stops, first snapshot" },
+  { at: "00:30", job: "Final exits", detail: "sell what is due before the close" },
+  { at: "03:30", job: "Settle", detail: "close the day, compare with SPY, update trust" },
 ];
 
 const GUARDRAILS = [
@@ -24,7 +24,7 @@ const GUARDRAILS = [
   ["Hard limits in code", "10% cap per stock, cash floor, max hold, 2% daily loss and 5% drawdown stops."],
   ["Only verified email", "Instructions are followed only from Karthik's address with a passing signature check."],
   ["Every trade explained", "Each order stores its reason, news link and time. No invented reasons."],
-  ["Cost ceiling", "Haiku or Sonnet only. Alert at $1 and hard stop at $3 a day."],
+  ["Cost ceiling", "Gemini Flash models first, Claude Haiku or Sonnet only as backup. Alert at $1 and hard stop at $3 a day."],
 ];
 
 function nextSlot(now = new Date()) {
@@ -37,13 +37,14 @@ function nextSlot(now = new Date()) {
 
 export default async function Home() {
   const r = await loadKarthik();
+  if (!r.ok) return <main id="main"><PageHead title="Anchorline Capital Pilot" />{loadFailed(r)}</main>;
   const d = r.ok ? r.data : null;
   const s = d?.summary;
   const f = (label: string) => d?.funnel.find((x) => x.stage === label)?.value ?? null;
   const stages: Stage[] = [
     { key: "news", title: "News in", detail: "4 public feeds", count: f("News items read") },
     { key: "link", title: "Code filter", detail: "linked to a US stock, price, liquidity", count: f("Passed the market screen") },
-    { key: "ai", title: "AI analyst", detail: "Haiku first pass, Sonnet on the best", count: f("Scored by the model"), kind: "ai" },
+    { key: "ai", title: "AI analyst", detail: "Gemini Flash-Lite first pass, Gemini Flash on the best; Claude as backup", count: f("Scored by the model"), kind: "ai" },
     { key: "gate", title: "Risk gate", detail: "rules in code, no AI", count: f("Passed every rule") },
     { key: "order", title: "Paper order", detail: "Alpaca paper account", count: f("Bought (filled)") },
     { key: "report", title: "Karthik", detail: "evening email, replies change conditions", count: null, kind: "human" },
@@ -52,24 +53,24 @@ export default async function Home() {
   const live = d ? d.jobs.some((j) => j.last_status === "ok" && !j.stale) : false;
   return (
     <>
-      <TopBar updated={s?.lastUpdated} />
       <main id="main" className="home">
         <section className="hero" data-anim>
           <div className="hero-glow" aria-hidden="true" />
-          <span className={`pill ${live ? "live" : ""}`}><i aria-hidden="true" />{live ? "Running" : "Waiting for the next job"} · paper account · 14 to 18 Dec 2026</span>
+          <span className={`pill ${live ? "live" : ""}`}><i aria-hidden="true" />{live ? "Running" : "Waiting for the next job"} · pilot 14 to 18 Dec 2026</span>
           <h1 className="hero-title">News in. Reasons out.<br /><span className="hero-accent">Every trade explained.</span></h1>
-          <p className="hero-sub">A news-driven trading pilot for Anchorline Capital. It reads public news and SEC filings, scores them with an AI that cannot trade, checks every idea against rules written in code, and places orders in a paper account with $100,000 of pretend money.</p>
+          <p className="hero-sub">A news-driven trading pilot for Anchorline Capital. It reads public news and SEC filings, scores them with an AI that cannot trade, checks every idea against rules written in code, and places orders in an Alpaca paper account that started with $100,000.</p>
           <div className="hero-cta">
             <Link className="btn primary" href="/karthik">Open Karthik&apos;s view</Link>
+            <Link className="btn" href="/committee">Why each trade was made</Link>
             <Link className="btn" href="/demo">One-minute walkthrough</Link>
           </div>
-          {!r.ok ? <div className="state error" role="alert">Live figures could not be loaded: {r.error}</div> : null}
           <dl className="hero-stats">
             <div><dt>Portfolio value</dt><dd className="kpi-value"><span className="num">{fmtUsd(s?.equity ?? 100_000)}</span></dd><span className="muted xsmall">{s?.equity == null ? "starting value" : `as of ${fmtIst(s.asOf)}`}</span></div>
             <div><dt>Versus SPY</dt><dd className="kpi-value"><Delta value={s?.vsSpyPct} unknownReason="after the first close" /></dd><span className="muted xsmall">{s?.vsSpyPct == null ? "after the first close" : "since the start"}</span></div>
-            <div><dt>Trades completed</dt><dd className="kpi-value"><span className="num">{s?.completed ?? 0}</span><span className="muted small"> / {s?.required ?? 20}</span></dd><span className="muted xsmall">{s?.openCount ?? 0} open now</span></div>
+            <div><dt>Model cost so far</dt><dd className="kpi-value"><span className="num">{fmtUsd(d?.costStats.totalCost ?? 0)}</span></dd><span className="muted xsmall">{d?.costStats.days ?? 0} day(s) of runs</span></div>
             <div><dt>AI cost today</dt><dd className="kpi-value"><span className="num">{fmtUsd(d?.spendToday ?? 0)}</span></dd><span className="muted xsmall">hard stop at {fmtUsd(d?.cfg.daily_llm_kill_usd ?? 3)}</span></div>
           </dl>
+          {s ? <div style={{ marginTop: 12 }}><Progress completed={s.completed} required={s.required} daysLeft={s.daysLeft} open={s.openCount} pilotEnd={s.pilotEnd} /></div> : null}
         </section>
 
         <section className="home-section">
@@ -78,25 +79,31 @@ export default async function Home() {
         </section>
 
         <section className="home-section">
-          <div className="section-head" data-anim><span className="eyebrow">Choose a view</span><h2>One system, three readers</h2></div>
-          <div className="views">
+          <div className="section-head" data-anim><span className="eyebrow">Choose a view</span><h2>One system, four readers</h2></div>
+          <div className="views four">
             <Link href="/karthik" className="view-card feature">
               <span className="eyebrow">Investment head</span>
               <h3>Karthik</h3>
-              <p>Every trade with its reason and news link, rejected ideas, cost by model, source trust, conditions, emails and system health.</p>
+              <p>Every trade with its reason and news link, results by source, rejected ideas, daily cost, emails and what was done with them.</p>
               <div className="view-preview" aria-hidden="true"><Sparkline values={s?.curve.map((p) => p.portfolioPct) ?? []} />{(s?.curve.length ?? 0) < 2 ? <span className="xsmall muted">chart starts after the first open</span> : null}</div>
-              <span className="view-go">Open <span aria-hidden="true">→</span></span>
-            </Link>
-            <Link href="/family/07" className="view-card">
-              <span className="eyebrow">Client family</span>
-              <h3>Family 07</h3>
-              <p>One family&apos;s share in plain words: what it is worth, what it holds and what we did this week.</p>
               <span className="view-go">Open <span aria-hidden="true">→</span></span>
             </Link>
             <Link href="/owner" className="view-card">
               <span className="eyebrow">Owner</span>
               <h3>Mr Anand</h3>
-              <p>Four numbers, one chart and one paragraph. The whole pilot on one screen.</p>
+              <p>The pilot in plain words: value, cost versus result, rules kept, and progress toward 20 trades.</p>
+              <span className="view-go">Open <span aria-hidden="true">→</span></span>
+            </Link>
+            <Link href="/committee" className="view-card">
+              <span className="eyebrow">Committee</span>
+              <h3>Decisions</h3>
+              <p>Why each trade was made, the trade-offs, what was rejected and why, and the conditions changed.</p>
+              <span className="view-go">Open <span aria-hidden="true">→</span></span>
+            </Link>
+            <Link href="/families" className="view-card">
+              <span className="eyebrow">Representatives</span>
+              <h3>Families</h3>
+              <p>Each of the 14 families sees only its own share: value, holdings and what was done, in plain words.</p>
               <span className="view-go">Open <span aria-hidden="true">→</span></span>
             </Link>
           </div>

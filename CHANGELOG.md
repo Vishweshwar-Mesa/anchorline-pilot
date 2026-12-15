@@ -4,6 +4,22 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added (dashboard as a tool, four distinct views, 15 Dec 22:30 IST)
+- **Left-sidebar tool shell.** The top bar shows only "Anchorline Capital Pilot". Views: Overview, Mr Anand (owner), Karthik (investment head), Committee, Families (01-14). Admin: Orders, Job runs, Cost and ROI, Logs, Sources and learning. Guide: Demo walkthrough. Drawer under 1024 px.
+- **Four different views, not one reskinned page.** Karthik: every trade with its written reason and source link, results by news source with how to block one by email, funnel, daily running cost, emails and what was done with them. Mr Anand: plain-language summary, cost vs result, rules kept, his "all into the hottest stock" idea against the rules. Committee (`/committee`; `/decisions` redirects): a decision record per trade (news, model view, score vs bar, every rule check, size and exit, outcome), the trade-offs made, top rejected ideas, condition changes. Family representative (`/family/01`..`/family/14`): only that family's share.
+- **14 families, each with a representative,** in one data file (`lib/dashboard/families.ts`, equal 1/14 shares, capacity 50: adding families is a data change). `/families` lists them; ids outside the list give 404. No personal names are invented.
+- **Admin pages:** Orders (every order, timeline and diagnosis, including the 15 Dec expired auction orders), Job runs (expected vs actual per weekday, missed or pending, feedback), Cost and ROI (interactive: analyst hours saved, rupee rate, families up to 50, model and hosting cost, formulas shown), Logs (filterable, masked), Sources (trust and results).
+- "Completed trades X / 20" progress with trading days left, on Overview, Mr Anand and Committee.
+
+### Changed
+- "Paper money, not investment advice" removed from every web page (it stays in emails).
+- Motion never hides content from automated browsers (evaluators, crawlers, screenshot tools), and anything not yet revealed after 1.5 s is shown, so a full-page capture is never blank.
+- Eval harness closes each in-process Postgres after its test; unclosed instances made later cases very slow on a loaded machine.
+
+### Fixed
+- Equity line drew backwards (points now sorted; baseline placed at its trade date). Stale positions hidden once a newer snapshot exists. Missing numbers show "-" not $0.00. A failed data load keeps the last good page instead of rendering zeros.
+- Privacy: emails masked everywhere, ignored-email subjects hidden, error text scrubbed of database hosts, IPs and tokens.
+
 ### Changed (push for 20 completed trades, 15 Dec 21:00 IST)
 - **Wider universe, more buys a day, same risk rules.** Conditions version 3 (source system, owner decision): liquidity floor $50M -> $15M average daily dollar volume (on 15 Dec, 187 items were dropped for liquidity alone; a $5-8k position is under 0.06% of a $15M day), `max_new_entries_per_day` 8 -> 10 (the email ceiling). Unchanged: 10% per-stock cap, 15% cash floor, $5 price floor, 1-day hold, score floor 0.50. Full analyses a day 12 -> 24 (about $0.25 a day at most; $3 kill unchanged). Revert: insert a config version with 50M and 8; set 12 in `lib/config.ts`.
 - **SEC filings are read, not just their headings.** On 15 Dec, 182 items ended "unsure" because the model saw only the 8-K item number. Ingest now opens up to 90 filings (was 25), 3 at a time within SEC fair access, and passes the press-release exhibit or main document to the analyst.

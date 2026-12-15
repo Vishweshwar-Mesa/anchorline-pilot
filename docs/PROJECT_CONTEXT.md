@@ -11,7 +11,7 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Area | State |
 |---|---|
 | Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
-| Dashboard (`/karthik`, `/family/07`, `/owner`, `/demo`, `/api/health`) | Redesigned 15 Dec with a live home page, GSAP motion and charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
+| Dashboard: tool with left sidebar. Views `/` overview, `/owner` Mr Anand, `/karthik`, `/committee`, `/families` + `/family/01..14` (one representative each, capacity 50); admin `/admin/orders`, `/admin/runs`, `/admin/roi`, `/admin/logs`, `/admin/sources`; `/demo`, `/api/health`. No login | Redesigned 15 Dec with a live home page, GSAP motion and charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
 | Unit + integration tests | 48/48 |
 | Evals (deploy gate) | 70/70 on the memory store and 70/70 on real Postgres (PGlite) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |

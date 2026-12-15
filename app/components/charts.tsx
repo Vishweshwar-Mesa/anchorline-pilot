@@ -43,7 +43,10 @@ export function LineChart({ title, series, height = 240, unit = "pct", zeroLine 
   const [hover, setHover] = useState<number | null>(null);
   const xs = useMemo(() => [...new Set(series.flatMap((s) => s.points.map((p) => p.x)))].sort(), [series]);
   const vals = series.flatMap((s) => s.points.map((p) => p.y)).filter((v): v is number => v != null && Number.isFinite(v));
-  const lo = Math.min(...vals, zeroLine ? 0 : Infinity), hi = Math.max(...vals, zeroLine ? 0 : -Infinity);
+  let lo = Math.min(...vals, zeroLine ? 0 : Infinity), hi = Math.max(...vals, zeroLine ? 0 : -Infinity);
+  // a flat or nearly flat line: give the axis some room so tick labels never repeat
+  const pad = Math.max(unit === "usd" ? 1 : 0.05, Math.abs(hi) * 0.005);
+  if (Number.isFinite(lo) && Number.isFinite(hi) && hi - lo < pad) { lo -= pad; hi += pad; }
   const ticks = niceTicks(lo, hi);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];
   const sx = (i: number) => L + (xs.length <= 1 ? (W - L - R) / 2 : (i / (xs.length - 1)) * (W - L - R));
@@ -55,7 +58,7 @@ export function LineChart({ title, series, height = 240, unit = "pct", zeroLine 
   };
   const labelEvery = Math.max(1, Math.ceil(xs.length / 6));
   // direct end labels, nudged apart so they never collide
-  const ends = series.map((s) => { const last = [...s.points].reverse().find((p) => p.y != null); return last ? { s, y: sy(last.y as number), v: last.y as number } : null; }).filter(Boolean) as { s: LineSeries; y: number; v: number }[];
+  const ends = series.map((s) => { const last = [...s.points].sort((a, b) => a.x.localeCompare(b.x)).reverse().find((p) => p.y != null); return last ? { s, y: sy(last.y as number), v: last.y as number } : null; }).filter(Boolean) as { s: LineSeries; y: number; v: number }[];
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
   return (
@@ -80,7 +83,8 @@ export function LineChart({ title, series, height = 240, unit = "pct", zeroLine 
           ))}
           {xs.map((x, i) => (i % labelEvery === 0 || i === xs.length - 1 ? <text key={x} x={sx(i)} y={H - 8} textAnchor="middle" className="viz-tick">{shortX(x)}</text> : null))}
           {series.map((s) => {
-            const pts = s.points.map((p) => ({ i: xs.indexOf(p.x), y: p.y })).filter((p) => p.y != null && p.i >= 0) as { i: number; y: number }[];
+            // draw in time order whatever order the caller passed, so a line never runs backwards
+            const pts = (s.points.map((p) => ({ i: xs.indexOf(p.x), y: p.y })).filter((p) => p.y != null && p.i >= 0) as { i: number; y: number }[]).sort((a, b) => a.i - b.i);
             const d = pts.map((p, k) => `${k ? "L" : "M"}${sx(p.i).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
             return (
               <g key={s.name}>

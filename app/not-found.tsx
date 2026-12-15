@@ -1,14 +1,11 @@
 import Link from "next/link";
-import { TopBar } from "./components/ui";
+import { PageHead } from "./components/ui";
 
 export default function NotFound() {
   return (
-    <>
-      <TopBar />
-      <main id="main">
-        <div className="page-head"><h1>Page not found</h1></div>
-        <p>This page does not exist. Try <Link href="/karthik">Karthik</Link>, <Link href="/family/07">Family 07</Link> or <Link href="/owner">Owner</Link>.</p>
-      </main>
-    </>
+    <main id="main">
+      <PageHead title="Page not found" sub="This page does not exist." />
+      <p>Try <Link href="/">Overview</Link>, <Link href="/karthik">Karthik</Link>, <Link href="/owner">Mr Anand</Link>, <Link href="/committee">Committee</Link> or <Link href="/families">Families</Link> (Family 01 to 14).</p>
+    </main>
   );
 }

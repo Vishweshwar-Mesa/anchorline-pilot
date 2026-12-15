@@ -10,7 +10,7 @@ Feel: a private-bank statement, not a trading app. Quiet, data-dense, accurate. 
 
 ## 2. Tokens
 
-All colours are CSS variables in `app/globals.css`. Both themes ship: `prefers-color-scheme` picks the default and a visible toggle (top bar) overrides it, remembered in `localStorage` inside try/catch. An inline head script applies the saved theme before paint, so there is no flash.
+All colours are CSS variables in `app/globals.css`. Both themes ship: `prefers-color-scheme` picks the default and a visible toggle (sidebar footer) overrides it, remembered in `localStorage` inside try/catch. An inline head script applies the saved theme before paint, so there is no flash.
 
 | Token | Light | Dark |
 |---|---|---|
@@ -56,14 +56,16 @@ One sans family: the system UI stack (no web-font download, so nothing shifts as
 
 ## 3. Layout and components
 
-- Slim top bar showing "Anchorline Capital pilot", the tabs Karthik / Family / Owner (`aria-current`), the permanent badge "PAPER MONEY, NOT INVESTMENT ADVICE", "last updated <time IST>" and the theme toggle.
+- App shell (16 Dec): a slim top bar with the brand "Anchorline Capital Pilot" only, and a fixed left sidebar (`app/components/Shell.tsx`, client, `usePathname`) with grouped navigation and `aria-current` on the active page. Sidebar footer: "last updated <time IST>" (from `loadShell()` in the root layout) and the theme toggle. Under 1024px the sidebar is a slide-in drawer opened by a button in the top bar (Escape or the scrim closes it). The paper-money badge was removed from the website at the owner's request (16 Dec); emails are unchanged.
 - Content sits on a 12-column grid with a max width of 1200px. It is mobile first: tiles stack at 390px.
 - Tables scroll horizontally inside their card (`.table-wrap`) and never break the page.
 
 | Component | File | Notes |
 |---|---|---|
-| TopBar | app/components/ui.tsx | tabs, badge, last updated, toggle |
-| ThemeToggle | app/components/ThemeToggle.tsx | the only client component besides error.tsx; `aria-label` |
+| Shell | app/components/Shell.tsx | top bar (brand), sidebar groups Views / Admin / Guide, drawer under 1024px |
+| PageHead, Progress, loadFailed | app/components/ui.tsx | page title block; "Completed trades X / 20" with days left; throw-on-failure helper (see States) |
+| RoiModule | app/components/RoiModule.tsx | editable ROI inputs with defaults, every formula shown |
+| ThemeToggle | app/components/ThemeToggle.tsx | `aria-label`, remembers the choice |
 | Card | app/components/ui.tsx | states: content, empty, error, stale chip |
 | Kpi | app/components/ui.tsx | label, value, note |
 | TableWrap | app/components/ui.tsx | semantic table with caption, scroll region with a label |
@@ -93,7 +95,7 @@ One sans family: the system UI stack (no web-font download, so nothing shifts as
 |---|---|
 | Loading | `app/karthik/loading.tsx`, `app/owner/loading.tsx`: "Loading figures from the pilot database..." (`role=status`) |
 | Empty | Designed text per card, for example "No trades yet. The first run is at 18:45 IST.", "No email from Karthik yet.", "No data yet. A chart needs at least two recorded points." |
-| Error | "Could not load: <reason>. Checked <time IST>. No figures are shown because none could be read from the database." (`role=alert`); `app/error.tsx` for unexpected errors |
+| Error | A failed database read throws at run time, so incremental regeneration keeps serving the last good page; a page that never rendered shows `app/error.tsx` ("Figures could not be loaded", `role=alert`, Try again). During `next build` the error state is rendered instead (`loadFailed` in ui.tsx) and replaced on the next 30 s revalidation |
 | Stale | Warning chip "Stale: data is N hours old" when the latest snapshot is older than 36 h; job tiles marked stale or failed |
 | AI-unsure | A candidate the model was unsure about shows the chip "unsure, not acted on" with its reason. An email parse it was unsure about shows "unsure, NOT applied" with the clarifying question |
 
@@ -178,3 +180,23 @@ Every chart has an empty state that says when data will arrive (first decision 1
 ## Home page and motion (added 15 Dec 2026)
 
 Home (`app/page.tsx`): live hero numbers, animated pipeline (`app/components/Pipeline.tsx`, boxes match the code stages; AI step in slot 2 colour, human step dashed), view cards, today's IST schedule, guardrails. Motion (`app/components/Motion.tsx`, GSAP 3.15 with `useGSAP` and ScrollTrigger): rise-in for cards, count-up for KPI numbers (ends on the exact server text), line draw, bar and meter growth, once per element on scroll. `gsap.matchMedia("(prefers-reduced-motion: no-preference)")` gates all of it. Polish tokens: `--radius` 12px, `--shadow`, `--ring`.
+
+
+## Pages and shell (16 Dec 2026)
+
+Sidebar: **Views** Overview `/`, Mr Anand `/owner`, Karthik `/karthik`, Committee `/committee` (`/decisions` redirects), Families `/families` with Family 01 to 14 `/family/01`..`/family/14` (listed under Families when a family page is open). **Admin** Orders `/admin/orders`, Job runs `/admin/runs`, Cost and ROI `/admin/roi`, Logs `/admin/logs`, Sources and learning `/admin/sources`. **Guide** Demo `/demo`.
+
+| Page | Sections |
+|---|---|
+| Overview | hero numbers, progress to 20, pipeline counts, four view cards, IST schedule (Vercel Cron), guardrails |
+| Mr Anand | value, gain or loss, vs SPY, progress; plain paragraph and cash vs stocks; cost versus result; rules kept (cap, cash floor, max hold, safety stops); his "all into the hottest stock" idea versus the largest position now; latest decisions in one line each; value line |
+| Karthik | halt banner, KPIs, portfolio vs SPY, funnel, trade cards and full ledger, rejection reasons, results by source (trades, win rate, avg return, trust; how to block a source by email), trust, daily cost, holdings, conditions, email log, system health; links to the admin pages. Lower cards sit in two independent columns so no card leaves a hole |
+| Committee | progress, rules in force, six trade-offs, one decision record per trade (news, what the AI said, score vs bar with the formula, every rule check, size and band, exit plan, outcome), the 15 best rejected ideas per day, conditions changed (email or owner decision), Karthik's emails and what was done |
+| Families / Family NN | index of 14 families (value, share, gain, representative) and the 14 to 50 scaling note; each family page shows only its share: value, change, cash, value line, holdings scaled to the share, what we did and why with the news link. Families come from `lib/dashboard/families.ts` (no personal names) |
+| Orders | counts per status, the 15 Dec expired-at-open incident, every order (side, purpose, qty, type/TIF, sent IST and ET, estimated value, status, fill, ids, score, related log events), per-order timeline and a diagnosis panel for every order that did not fill |
+| Job runs | plain feedback list, expected schedule (IST, ET, what each job does), a grid of each job on each pilot day (ran, MISSED, pending, not run before go-live), full history |
+| Cost and ROI | spend, burn rate, projections; ROI model (editable inputs, assumptions labelled, formulas shown); the pilot's real numbers and cost per unit; where the saved time can go; spend per day by model, cumulative spend, headroom against $1/$3, spend by purpose |
+| Logs | events table filtered by level and job through links (`?level=warn&job=decide`), newest 300. Public: addresses masked, other people's subjects hidden, no raw jsonb, secrets scrubbed |
+| Sources and learning | trust start to now, how learning works, each feed's last fetch and today's yield, trust by event type, every trust change |
+
+Fixes in the same change: the equity line no longer draws backwards (baseline plotted at the prior close and points sorted); holdings are empty when the latest snapshot has no positions; unknown P&L stays "-" instead of $0.00; flat lines get axis room so tick labels never repeat.
