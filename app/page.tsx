@@ -5,7 +5,7 @@ import Pipeline, { type Stage } from "./components/Pipeline";
 import { Sparkline } from "./components/spark";
 import { TopBar } from "./components/ui";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30; // public pages: at most one database read per 30 s per page, so crawlers or refresh loops cannot starve the jobs
 
 /** Today's schedule in IST (from .github/workflows/jobs.yml, primary runs). */
 const SCHEDULE = [

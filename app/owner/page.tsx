@@ -4,7 +4,7 @@ import { LineChart } from "../components/charts";
 import { SplitBar } from "../components/spark";
 import { Card, Expand, Kpi, LoadError, TableWrap, TopBar, staleText } from "../components/ui";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30; // public pages: at most one database read per 30 s per page, so crawlers or refresh loops cannot starve the jobs
 export const metadata = { title: "Owner summary - Anchorline Capital pilot" };
 
 export default async function OwnerPage() {

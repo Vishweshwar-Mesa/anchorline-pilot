@@ -5,7 +5,7 @@ import { HBars, LineChart } from "../../components/charts";
 import { SplitBar } from "../../components/spark";
 import { Card, Expand, Kpi, LoadError, TableWrap, TopBar, staleText } from "../../components/ui";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30; // public pages: at most one database read per 30 s per page, so crawlers or refresh loops cannot starve the jobs
 export const metadata = { title: "Family 07 - Anchorline Capital pilot" };
 
 /** One representative family (synthetic, ASSUMED share). Plain language, no costs, no scores, no internals. */

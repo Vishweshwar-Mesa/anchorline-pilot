@@ -250,3 +250,35 @@ describe("report rejection categories use plain words and the real reason", () =
     for (const [r, want] of cases) expect([r, category(r)]).toEqual([r, want]);
   });
 });
+
+describe("audit fixes 15 Dec (email)", async () => {
+  const { verifySender } = await import("../lib/email/verify");
+  const { prepareForSend, trimToLimit } = await import("../lib/email/format");
+  const K = "boss@example.org";
+  const hdr = (ar: string) => `Authentication-Results: ${ar}\r\nFrom: Boss <${K}>\r\nSubject: hi\r\n\r\nbody`;
+
+  it("SPF comment text cannot pass alignment", () => {
+    const spoof = hdr(`mx.google.com; spf=pass (google.com: domain of "smtp.mailfrom=a@example.org"@evil.com designates 1.2.3.4 as permitted sender) smtp.mailfrom="smtp.mailfrom=a@example.org"@evil.com`);
+    expect(verifySender(spoof, K).verified).toBe(false);
+  });
+  it("real Gmail SPF and DKIM shapes still verify", () => {
+    expect(verifySender(hdr(`mx.google.com; spf=pass (google.com: domain of boss@example.org designates 1.2.3.4 as permitted sender) smtp.mailfrom=boss@example.org`), K).verified).toBe(true);
+    expect(verifySender(hdr(`mx.google.com; dkim=pass header.i=@example.org header.s=s1 header.b=abc; spf=neutral`), K).verified).toBe(true);
+  });
+  it("a dash in the contract subject does not block the email", () => {
+    const c = defaultContract(K);
+    const r = prepareForSend({ kind: "ack", to: [K], subject: "Re: hold — please", body: "Noted. Paper money." } as any, c, K, "Re: hold — please");
+    expect(r.send).toBe(true);
+    expect(r.email.subject).not.toMatch(/[—–]/);
+  });
+  it("a long report is trimmed to the word limit, headings kept", () => {
+    const c = defaultContract(K);
+    const spam = Array.from({ length: 120 }, (_, i) => `- From x${i}@spam.test, "buy now cheap pills offer ${i}": ignored, never acted on.`).join("\n");
+    const body = c.required_sections.map((s) => `${s}\n${s === "Conditions and emails" ? spam : "- one line"}`).join("\n\n") + "\n\nPaper money, not investment advice.";
+    const r = prepareForSend({ kind: "report", to: [K], subject: "x", body } as any, c, K);
+    expect(r.send).toBe(true);
+    for (const s of c.required_sections) expect(r.email.body).toMatch(new RegExp(`^${s}`, "m"));
+    expect(r.email.body).toMatch(/more items cut to fit/);
+    expect(trimToLimit("a b c", 900)).toBe("a b c");
+  });
+});

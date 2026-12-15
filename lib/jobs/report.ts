@@ -118,7 +118,9 @@ export async function composeReport(ctx: JobContext, d: string): Promise<{ body:
   for (const e of verified) L.push(`- Your email "${e.subject}": ${e.outcome ?? e.status}`);
   if (!verified.length) L.push("- No emails from you in the last day.");
   L.push(`Other emails (ignored): ${other.length ? "" : "none."}`);
-  for (const e of other) L.push(`- From ${e.from_addr ?? "unknown"}, "${(e.subject ?? "").slice(0, 80)}": ignored, never acted on.`);
+  const OTHER_SHOWN = 5; // a flood of spam must never push the report past its word limit
+  for (const e of other.slice(-OTHER_SHOWN)) L.push(`- From ${e.from_addr ?? "unknown"}, "${(e.subject ?? "").slice(0, 80)}": ignored, never acted on.`);
+  if (other.length > OTHER_SHOWN) L.push(`- ${other.length - OTHER_SHOWN} more ignored emails (oldest not listed); all are stored and none was acted on.`);
   L.push("");
   L.push("Costs");
   L.push(`Model spend today ${usd(spendToday)} (yesterday ${usd(spendPrev)}). Alert at ${usd(cfg.daily_llm_alert_usd)}, kill at ${usd(cfg.daily_llm_kill_usd)}. Data and hosting: $0.00 (free tiers).`);

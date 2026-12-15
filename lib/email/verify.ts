@@ -54,8 +54,12 @@ export function verifySender(raw: string, karthik: string, trustedAuthServ = "mx
   const authserv = authResults.split(";")[0].trim().toLowerCase();
   if (authserv !== trustedAuthServ) return { verified: false, reason: `topmost Authentication-Results not from ${trustedAuthServ} (got ${authserv})`, from, authResults };
   const fromDomain = from.split("@")[1];
-  const dkimPass = [...authResults.matchAll(/dkim=pass[^;]*?header\.(?:i|d)=@?([A-Za-z0-9.-]+)/gi)].map((m) => m[1]);
-  const spfPass = [...authResults.matchAll(/spf=pass[^;]*?smtp\.mailfrom=(?:[^@\s;]*@)?([A-Za-z0-9.-]+)/gi)].map((m) => m[1]);
+  // RFC 8601 comments "( ... )" can carry attacker-chosen text (Gmail echoes the envelope sender there): drop them,
+  // then read properties only from each method's own clause.
+  let clean = authResults;
+  for (let k = 0; k < 5 && /\([^()]*\)/.test(clean); k++) clean = clean.replace(/\([^()]*\)/g, " ");
+  const dkimPass = [...clean.matchAll(/dkim=pass[^;]*?header\.(?:i|d)=@?([A-Za-z0-9.-]+)/gi)].map((m) => m[1]);
+  const spfPass = [...clean.matchAll(/spf=pass\s+smtp\.mailfrom=(?:"[^"]*"|[^@\s;"]*)@([A-Za-z0-9.-]+)|spf=pass\s+smtp\.mailfrom=([A-Za-z0-9.-]+)(?=[\s;]|$)/gi)].map((m) => [m[0], m[1] ?? m[2]] as const).map((m) => m[1]);
   const dkimOk = dkimPass.some((d) => aligned(d, fromDomain));
   const spfOk = spfPass.some((d) => aligned(d, fromDomain));
   if (dkimOk || spfOk) return { verified: true, reason: `${dkimOk ? "dkim=pass" : ""}${dkimOk && spfOk ? " and " : ""}${spfOk ? "spf=pass" : ""} aligned with ${fromDomain}`, from, authResults };

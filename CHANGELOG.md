@@ -4,6 +4,12 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed (independent audit of email, dashboard and security, 15 Dec)
+- **Sender check: SPF comment spoof closed.** `verifySender` matched `smtp.mailfrom=` anywhere in the SPF clause, including the bracketed comment where Gmail echoes the attacker's envelope address. Comments are now removed first and the domain is read only from the `smtp.mailfrom` property. Guardrail 6. Test: `SPF comment text cannot pass alignment`.
+- **Report could be blocked by spam.** Every ignored email added a line; past 900 words the validator blocked the report with no way to shorten it. The report now lists the latest 5 ignored emails plus a count, and the fixer trims the longest bullet list (headings and non-bullet lines kept, the cut is stated). Guardrail 7 unchanged: the fixed email is re-validated.
+- **A dash in a subject blocked the email for good** (the fixer changed the subject but the re-check compared with the original). The re-check now uses the same normalised subject.
+- **Public pages cached 30 s** (`revalidate = 30`), `/api/health` cached 20 s at the edge, so refresh loops or crawlers cannot exhaust the 3-connection pool the jobs share.
+
 ### Fixed
 - **Scheduler audit (15 Dec 18:10 IST).** GitHub scheduled runs have never fired for this repo, so the once-a-day Vercel Cron is the real scheduler. The decide cron now runs mail-poll, decide and then the evening report in one firing (report only when decide finished), so the report goes out before the 20:00 IST open; the report cron is the backup and finishes decide first. final-flatten backup moved one hour earlier (14:00-14:59 ET). Guardrails 7 and 9 unchanged (report still validated, all jobs idempotent). See ADR 0004 update. Revert: ADR 0004.
 

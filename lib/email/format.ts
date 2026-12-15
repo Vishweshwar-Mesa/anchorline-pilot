@@ -88,13 +88,43 @@ function escapeRe(s: string) {
 /** Deterministic fixer for the fixable failures. Anything unfixable stays failing and the email is blocked. */
 export function autoFix(e: OutgoingEmail, c: FormatContract, karthik: string, expectedSubject?: string): OutgoingEmail {
   let body = e.body.replace(/\s*[—–]\s*/g, ", ");
-  let subject = (expectedSubject ?? e.subject).replace(/\s*[—–]\s*/g, " - ");
+  let subject = dashFix(expectedSubject ?? e.subject);
   if (c.required_tag && !subject.includes(c.required_tag)) subject = `${c.required_tag} ${subject}`;
   if (e.kind === "report") {
     for (const s of c.required_sections) if (!new RegExp(`^${escapeRe(s)}\\b`, "m").test(body)) body += `\n\n${s}\nNothing to report.`;
     if (!/paper money/i.test(body)) body += "\n\nPaper money, not investment advice.";
   }
+  body = trimToLimit(body, c.max_words);
   return { ...e, to: [karthik.toLowerCase()], subject, body };
+}
+
+export const dashFix = (s: string) => s.replace(/\s*[—–]\s*/g, " - ");
+
+/**
+ * Over the word limit: shorten the longest bullet lists (lines starting "- "), keeping every heading,
+ * every non-bullet line and the first bullets of each list, and say how many were cut. Never invents content.
+ */
+export function trimToLimit(body: string, maxWords: number): string {
+  const count = (t: string) => t.split(/\s+/).filter(Boolean).length;
+  let lines = body.split("\n");
+  for (let guard = 0; guard < 200 && count(lines.join("\n")) > maxWords; guard++) {
+    // find the longest run of bullet lines
+    let best = { start: -1, len: 0 };
+    for (let i = 0; i < lines.length; ) {
+      if (lines[i].startsWith("- ") && !/ more (lines|items) cut/.test(lines[i])) {
+        let j = i;
+        while (j < lines.length && lines[j].startsWith("- ") && !/ more (lines|items) cut/.test(lines[j])) j++;
+        if (j - i > best.len) best = { start: i, len: j - i };
+        i = j;
+      } else i++;
+    }
+    if (best.len <= 2) break; // nothing sensible left to trim; validator will block
+    const cutAt = best.start + best.len - 1;
+    const marker = lines[cutAt + 1]?.match(/^- (\d+) more items cut/);
+    const already = marker ? Number(marker[1]) : 0;
+    lines.splice(cutAt, marker ? 2 : 1, `- ${already + 1} more items cut to fit the email; see the dashboard.`);
+  }
+  return lines.join("\n");
 }
 
 /** Validate; if it fails, fix and re-validate. Returns the email to send, or blocked with errors. */
@@ -102,6 +132,9 @@ export function prepareForSend(e: OutgoingEmail, c: FormatContract, karthik: str
   const first = validateOutgoing(e, c, karthik, expectedSubject);
   if (first.ok) return { send: true, email: e, first, final: first };
   const fixed = autoFix(e, c, karthik, expectedSubject);
-  const final = validateOutgoing(fixed, c, karthik, expectedSubject);
+  // the fixer normalises dashes (and adds the tag) in the subject, so compare against the same normalised contract subject
+  let exp = expectedSubject === undefined ? undefined : dashFix(expectedSubject);
+  if (exp !== undefined && c.required_tag && !exp.includes(c.required_tag)) exp = `${c.required_tag} ${exp}`;
+  const final = validateOutgoing(fixed, c, karthik, exp);
   return { send: final.ok, email: fixed, first, final };
 }
