@@ -42,7 +42,7 @@ Human gate: Karthik reads the report and changes conditions by email. There is n
 4. **ASSUMED: final flatten time.** 15:04 ET (+15:29 backup), not 02:15 IST (15:45 ET), because MOC is rejected after 15:50 ET and cron can be late (ADR 0004).
 5. **ASSUMED: FAMILY_SHARE_PCT.** Default 100/14 (equal split) until Anchorline gives family 07's share.
 6. **ASSUMED: trust priors.** EDGAR 8-K 0.80, Alpaca News 0.60, Finnhub 0.55, PR Newswire 0.45; event priors by type (migration seeds).
-7. **ASSUMED: cost thresholds.** LLM alert $5/day, kill $15/day.
+7. **Cost thresholds (owner: lowest burn, nothing above Sonnet).** LLM alert $1/day, kill $3/day; at most 12 Sonnet thesis calls a day; Haiku first pass with thinking off; only Haiku or Sonnet model ids accepted.
 8. **ASSUMED: email trust needs alignment.** dkim or spf must pass and align with the From domain, read from the topmost `mx.google.com` header, because the school domain's DMARC is `p=none` and spoofed mail is delivered (ADR 0005).
 9. **ASSUMED: icp.md** is "not applicable" (internal pilot, no market).
 10. **Data source caveats.** Alpaca News works on the free plan (verified 15 Dec, HTTP 200). Finnhub free tier is for personal use. GlobeNewswire RSS returned 403 and was dropped (ADR 0006).

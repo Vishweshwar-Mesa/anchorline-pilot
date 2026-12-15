@@ -1,3 +1,4 @@
+import { isAllowedModel } from "../config";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { Store } from "../store/types";
@@ -38,12 +39,15 @@ export class AnthropicProvider implements LlmProvider {
   async json<T>(c: JsonCall<T>): Promise<JsonResult<T>> {
     let inTok = 0;
     let outTok = 0;
+    if (!isAllowedModel(c.model)) return { ok: false, error: `model not allowed: only Haiku or Sonnet (got ${c.model})`, inTok, outTok };
     try {
       const res: any = await (this.client.messages.create as any)({
         model: c.model,
         max_tokens: c.maxTokens ?? 2000,
         system: c.system,
         messages: [{ role: "user", content: c.user }],
+        // Haiku does the high-volume first pass with thinking off (cheapest); Sonnet keeps adaptive thinking at low effort.
+        ...(/haiku/.test(c.model) ? { thinking: { type: "disabled" } } : {}),
         output_config: { effort: "low", format: { type: "json_schema", schema: c.jsonSchema } },
       });
       inTok = (res.usage?.input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0) + (res.usage?.cache_read_input_tokens ?? 0);

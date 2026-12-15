@@ -53,8 +53,8 @@ npm run dev                 # dashboard on http://localhost:3000
 | `CRON_SECRET` | yes | Bearer token for `POST /api/jobs/<name>` |
 | `DRY_RUN` | yes | `false` only inside the pilot window |
 | `PILOT_START`, `PILOT_END` | no | Defaults 2026-12-14 and 2026-12-18 |
-| `TRIAGE_MODEL`, `THESIS_MODEL`, `EMAIL_MODEL` | no | Model ids (defaults in `lib/config.ts`) |
-| `DAILY_LLM_ALERT_USD`, `DAILY_LLM_KILL_USD` | no | Defaults 5 and 15 |
+| `TRIAGE_MODEL`, `THESIS_MODEL`, `EMAIL_MODEL` | no | Model ids; only Haiku or Sonnet ids are accepted, anything else falls back to the default |
+| `DAILY_LLM_ALERT_USD`, `DAILY_LLM_KILL_USD` | no | Defaults 1 and 3 |
 | `FAMILY_SHARE_PCT`, `DASHBOARD_URL`, `SEND_EMAIL_IN_DRY_RUN` | no | Report and dashboard options |
 
 ## Jobs

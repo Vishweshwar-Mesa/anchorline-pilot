@@ -12,7 +12,7 @@ All figures are estimates from the pricing in ADR 0001/0008 and the caps in `lib
 | **Per day** | | | **about $0.20 - $0.40** |
 | Per week (5 days) | | | about $1 - $2 |
 
-Thresholds: alert USD 5/day, kill USD 15/day (`DAILY_LLM_ALERT_USD`, `DAILY_LLM_KILL_USD`, ASSUMED). The daily item cap (400) keeps the worst case far below the alert.
+Thresholds: alert USD 1/day, kill USD 3/day (`DAILY_LLM_ALERT_USD`, `DAILY_LLM_KILL_USD`; owner asked for the lowest burn). Model ceiling: only Haiku or Sonnet ids are ever called (`isAllowedModel`); Haiku runs the first pass with thinking off; at most 12 Sonnet thesis calls per trading day (`max_thesis_per_day`). The daily item cap (400) keeps the worst case far below the alert.
 
 Data and hosting: $0 (Alpaca paper + Basic data, SEC EDGAR, Finnhub free, PR Newswire RSS, Neon free, Vercel Hobby, GitHub Actions on a public repo, Gmail).
 

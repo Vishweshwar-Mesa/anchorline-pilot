@@ -4,6 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **LLM cost ceiling (owner: lowest burn, nothing above Sonnet).** Only Haiku or Sonnet model ids are accepted (`isAllowedModel` in `lib/config.ts`, checked again in `AnthropicProvider`); Haiku triage runs with thinking off; at most 12 Sonnet thesis calls per trading day (`max_thesis_per_day`); alert USD 1 and kill USD 3 per day (was 5 and 15). Cost and model fields are now operator fields: a stored config version can no longer override them (before, version 1 stored on Neon would have kept the old 5/15).
+  Guardrails: 10 (LLM spend kill tighter), 2 unchanged. Tests: `LLM cost ceiling` in `tests/units.test.ts`. Revert: restore the defaults in `defaultConfig` and drop `OPERATOR_FIELDS` from `loadConfig`.
 ### Fixed
 - **Privacy: the public `/karthik` page showed the sender and subject of unverified (ignored) emails**, which can contain third parties' personal email addresses. `lib/dashboard/data.ts` now sends only the sender's domain, hides the subject and masks addresses in the reason; verified emails from Karthik are unchanged. The evening report (sent only to Karthik) still lists them in full. Found in the first live `mail-poll`. Guardrail 11. Test: `public dashboard privacy` in `tests/units.test.ts`. Revert: restore the three fields in `loadDashboard`.
 

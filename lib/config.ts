@@ -36,11 +36,26 @@ export interface PilotConfig {
   drawdown_halt_pct: number;
   required_completed_trades: number;
   max_llm_items_per_day: number;
+  /** Most expensive (thesis) calls per trading day; highest triage score first. */
+  max_thesis_per_day: number;
 }
 
 export const MIN_SCORE_FLOOR = 0.5;
 export const PACE_STEP = 0.02;
 export const STARTING_EQUITY = 100_000;
+
+/** Model ceiling: only Haiku and Sonnet families are ever used (owner rule: nothing above Sonnet). */
+export const ALLOWED_MODEL = /^claude-(haiku|sonnet)-[a-z0-9-]+$/;
+export function isAllowedModel(id: string | null | undefined): boolean {
+  return ALLOWED_MODEL.test(String(id ?? ""));
+}
+/** An env-supplied model id is used only if it is inside the ceiling; otherwise the default is used. */
+export function capModel(id: string | null | undefined, fallback: string): string {
+  return id && isAllowedModel(id) ? id : fallback;
+}
+
+/** Fields owned by the operator (cost and models): always taken from code/env, never from a stored config version. */
+export const OPERATOR_FIELDS = ["triage_model", "thesis_model", "email_model", "daily_llm_alert_usd", "daily_llm_kill_usd", "max_llm_items_per_day", "max_thesis_per_day"] as const;
 
 export function defaultConfig(env: NodeJS.ProcessEnv = process.env): PilotConfig {
   const num = (k: string, d: number) => {
@@ -68,15 +83,16 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): PilotConfig
     halt_new_entries: false,
     flatten_all: false,
     end_pilot_early: false,
-    triage_model: env.TRIAGE_MODEL || "claude-haiku-5-5",
-    thesis_model: env.THESIS_MODEL || "claude-sonnet-5-5",
-    email_model: env.EMAIL_MODEL || "claude-sonnet-5-5",
-    daily_llm_alert_usd: num("DAILY_LLM_ALERT_USD", 5),
-    daily_llm_kill_usd: num("DAILY_LLM_KILL_USD", 15),
+    triage_model: capModel(env.TRIAGE_MODEL, "claude-haiku-5-5"),
+    thesis_model: capModel(env.THESIS_MODEL, "claude-sonnet-5-5"),
+    email_model: capModel(env.EMAIL_MODEL, "claude-sonnet-5-5"),
+    daily_llm_alert_usd: num("DAILY_LLM_ALERT_USD", 1),
+    daily_llm_kill_usd: num("DAILY_LLM_KILL_USD", 3),
     daily_loss_halt_pct: 2,
     drawdown_halt_pct: 5,
     required_completed_trades: 20,
     max_llm_items_per_day: 400,
+    max_thesis_per_day: 12,
   };
 }
 

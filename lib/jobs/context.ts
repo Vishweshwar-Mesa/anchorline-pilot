@@ -1,5 +1,5 @@
 import { Broker } from "../broker/types";
-import { Env, PilotConfig, defaultConfig } from "../config";
+import { Env, PilotConfig, defaultConfig, OPERATOR_FIELDS } from "../config";
 import { FormatContract, defaultContract } from "../email/format";
 import { Mailer } from "../email/transport";
 import { LlmProvider, MeteredLlm } from "../llm/client";
@@ -70,7 +70,10 @@ export async function loadConfig(ctx: JobContext): Promise<{ cfg: PilotConfig; v
   await ensureSeeded(ctx);
   const [row] = await ctx.store.select("config_versions", { order: { col: "version", asc: false }, limit: 1 });
   // merge onto defaults so new keys added in code always have a value; model ids and kill thresholds come from env/config
-  return { cfg: { ...defaultConfig(), ...(row.config as PilotConfig) }, version: Number(row.version) };
+  const base = defaultConfig();
+  const cfg = { ...base, ...(row.config as PilotConfig) } as PilotConfig;
+  for (const k of OPERATOR_FIELDS) (cfg as any)[k] = (base as any)[k]; // cost and model limits: code/env always win
+  return { cfg, version: Number(row.version) };
 }
 
 export async function loadContract(ctx: JobContext): Promise<{ contract: FormatContract; version: number }> {

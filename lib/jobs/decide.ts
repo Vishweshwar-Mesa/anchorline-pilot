@@ -180,6 +180,14 @@ async function scoreCandidates(ctx: JobContext, d: string, cfg: PilotConfig, kin
     // final thesis only for triage results that could pass: bullish, material, reaction expected, near the threshold
     const scored = await ctx.store.select("candidates", { eq: { trade_date: d, status: "scored", stage: "triage" }, limit: 5000 });
     todo = scored.filter((c) => c.direction === "bullish" && Number(c.materiality) >= cfg.min_materiality && c.expected_reaction && Number(c.score) >= 0.45);
+    // cost cap: at most max_thesis_per_day thesis calls per trading day, highest triage score first
+    todo.sort((a, b) => Number(b.score) - Number(a.score));
+    const thesisDone = (await ctx.store.select("llm_calls", { eq: { cost_date: d, purpose: "thesis" } })).length;
+    const thesisCap = Math.max(0, cfg.max_thesis_per_day - thesisDone);
+    if (todo.length > thesisCap) {
+      for (const c of todo.slice(thesisCap)) await ctx.store.update("candidates", { id: c.id }, { status: "rejected", reject_reason: `not scored: daily thesis cap ${cfg.max_thesis_per_day} reached (lower triage score)` });
+      todo = todo.slice(0, thesisCap);
+    }
   }
   if (!llm) {
     r.note = "LLM unavailable (no API key): nothing scored";

@@ -156,3 +156,25 @@ describe("public dashboard privacy", () => {
     expect(maskEmails("from a.b@x.org is not the trusted sender; cc c@y.io")).toBe("from …@x.org is not the trusted sender; cc …@y.io");
   });
 });
+
+describe("LLM cost ceiling (owner rule: nothing above Sonnet, lowest burn)", () => {
+  it("only Haiku and Sonnet ids are allowed; anything else falls back to the default", async () => {
+    const { isAllowedModel, capModel, defaultConfig } = await import("../lib/config");
+    expect(isAllowedModel("claude-haiku-5-5")).toBe(true);
+    expect(isAllowedModel("claude-sonnet-5-5")).toBe(true);
+    for (const bad of ["claude-opus-5-5", "claude-fable-5-2", "claude-mythos-5-2", "gpt-5", "", null]) expect(isAllowedModel(bad as any)).toBe(false);
+    expect(capModel("claude-opus-5-5", "claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+    const cfg = defaultConfig({ THESIS_MODEL: "claude-opus-5-5", TRIAGE_MODEL: "claude-fable-5-2" } as any);
+    expect(cfg.thesis_model).toBe("claude-sonnet-5-5");
+    expect(cfg.triage_model).toBe("claude-haiku-5-5");
+    expect(cfg.daily_llm_kill_usd).toBe(3);
+    expect(cfg.daily_llm_alert_usd).toBe(1);
+    expect(cfg.max_thesis_per_day).toBe(12);
+  });
+  it("the API client refuses a disallowed model without calling the API", async () => {
+    const { AnthropicProvider } = await import("../lib/llm/client");
+    const r = await new AnthropicProvider("sk-ant-test-not-a-real-key").json({ model: "claude-opus-5-5", system: "", user: "", jsonSchema: {}, validator: {} as any, purpose: "thesis" } as any);
+    expect(r.ok).toBe(false);
+    expect(String((r as any).error)).toMatch(/not allowed/);
+  });
+});
