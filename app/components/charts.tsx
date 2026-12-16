@@ -165,7 +165,15 @@ export function StackedBars({ title, rows, keys, refLines = [], unit = "usd" }: 
 }
 
 // ------------------------------------------------------------------ horizontal bars (counts, one hue)
-export function HBars({ title, rows, valueLabel = (v: number) => v.toLocaleString("en-US"), max }: { title: string; rows: { label: string; value: number | null; note?: string }[]; valueLabel?: (v: number) => string; max?: number }) {
+/** Server pages pass a format NAME, never a function: functions cannot cross from a server page into this client component. */
+const HB_FORMATS = {
+  num: (v: number) => v.toLocaleString("en-US"),
+  usd: (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD" }),
+  pct: (v: number) => `${v.toFixed(2)}%`,
+} as const;
+
+export function HBars({ title, rows, format = "num", max }: { title: string; rows: { label: string; value: number | null; note?: string }[]; format?: keyof typeof HB_FORMATS; max?: number }) {
+  const valueLabel = HB_FORMATS[format];
   const [hover, setHover] = useState<number | null>(null);
   const top = max ?? Math.max(1, ...rows.map((r) => r.value ?? 0));
   return (

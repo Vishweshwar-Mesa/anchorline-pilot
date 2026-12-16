@@ -12,7 +12,7 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 |---|---|
 | Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
 | Dashboard: tool with left sidebar. Views `/` overview, `/owner` Mr Anand, `/karthik`, `/committee`, `/families` + `/family/01..14` (one representative each, capacity 50); admin `/admin/orders`, `/admin/runs`, `/admin/roi`, `/admin/logs`, `/admin/sources`; `/demo`, `/api/health`. No login | Redesigned 15 Dec with a live home page, GSAP motion and charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
-| Unit + integration tests | 50/50 |
+| Unit + integration tests | 51/51 |
 | Evals (deploy gate) | 79/79 on the memory store and on real Postgres (PGlite, in CI) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |
 | Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |

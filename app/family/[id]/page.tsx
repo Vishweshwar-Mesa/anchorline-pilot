@@ -58,7 +58,7 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
           <SplitBar parts={[{ label: "In companies", value: inCompanies, slot: 1 }, { label: "Cash", value: cash, slot: 3 }]} />
           {f.holdings.length ? (
             <>
-              <HBars title="Your part of each holding in dollars" valueLabel={(v) => fmtUsd(v)} rows={f.holdings.map((h) => ({ label: h.ticker, value: h.value, note: `about ${h.qty.toFixed(2)} shares` }))} />
+              <HBars title="Your part of each holding in dollars" format="usd" rows={f.holdings.map((h) => ({ label: h.ticker, value: h.value, note: `about ${h.qty.toFixed(2)} shares` }))} />
               <Expand summary="Show as a table">
                 <TableWrap caption="Your share of each holding">
                   <thead><tr><th>Company</th><th className="r">Shares (your part)</th><th className="r">Value</th></tr></thead>

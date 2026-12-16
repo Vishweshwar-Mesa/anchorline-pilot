@@ -127,7 +127,7 @@ function Positions({ d }: { d: KarthikData }) {
       <SplitBar parts={[{ label: "Invested", value: invested, slot: 1 }, { label: "Cash", value: d.summary.cash ?? (invested ? 0 : 100_000), slot: 3 }]} />
       {d.positions.rows.length ? (
         <>
-          <HBars title="Position size as percent of the portfolio" max={Math.max(d.cfg.max_position_pct, ...d.positions.rows.map((p: any) => Number(p.pct_of_equity)))} valueLabel={(v) => `${v.toFixed(2)}%`} rows={d.positions.rows.map((p: any) => ({ label: p.ticker, value: Number(p.pct_of_equity), note: `${fmtNum(Number(p.qty))} shares, ${fmtUsd(Number(p.market_value))}${Number(p.pct_of_equity) > d.cfg.max_position_pct ? " - OVER CAP" : ""}` }))} />
+          <HBars title="Position size as percent of the portfolio" max={Math.max(d.cfg.max_position_pct, ...d.positions.rows.map((p: any) => Number(p.pct_of_equity)))} format="pct" rows={d.positions.rows.map((p: any) => ({ label: p.ticker, value: Number(p.pct_of_equity), note: `${fmtNum(Number(p.qty))} shares, ${fmtUsd(Number(p.market_value))}${Number(p.pct_of_equity) > d.cfg.max_position_pct ? " - OVER CAP" : ""}` }))} />
           <p className="xsmall muted" style={{ marginTop: 6 }}>Cap {d.cfg.max_position_pct}% per stock. Bars are scaled to the cap.</p>
         </>
       ) : <div className="state">No open positions.</div>}

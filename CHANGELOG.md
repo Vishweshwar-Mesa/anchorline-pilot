@@ -4,6 +4,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed (16 Dec: pages stopped refreshing once real positions existed)
+- **`/karthik` and `/family/NN` failed to re-render with live holdings** ("Functions cannot be passed directly to Client Components"): both passed an arrow function (`valueLabel`) from a server page into the client `HBars` chart. That branch renders only when positions exist, so it first failed after the 16 Dec buys. Vercel kept serving the last good copy (pages still opened, but with stale data) and the next deploy's build failed. `HBars` now takes a format name (`usd`, `pct`, `num`) and formats inside the client component.
+- **Regression test:** scans every server page for a function passed as a prop to any client component; it fails on the old code (mutation-checked).
+- Process: the deploy gate command now stops on a failed build before committing (an earlier commit, 85b3394, was pushed after a failed local build; Vercel kept the previous deploy live).
+
 ### Added (layered recovery and self-repair, 16 Dec)
 - **Supervisor job (`lib/jobs/supervisor.ts`), the self-repair layer.** Fired by Vercel once an hour from 12:30 to 23:30 UTC (12 crons) and by GitHub every 30 minutes (the old mail-poll slot; it reads mail first). Each firing checks, in pipeline order, what should have happened by now in New York time and re-runs whatever is missing, failed or half-done, inside that job's window: decide (07:00-09:30 ET), report (after decide, before 09:30 ET), after-open (09:35-16:00 ET), final-flatten when positions are due and unsold (14:00-15:50 ET), settle (after 16:00 ET). Every job is idempotent, so a firing when all is well changes nothing.
 - **Recovery layers:** 1) the primary Vercel cron; 2) GitHub backup slots and Vercel self-continuation; 3) the supervisor, from two independent schedulers; 4) a stop rule: at most 4 failed attempts per job per day, then the job is flagged `needs_attention` (no loops, no runaway cost); safe defaults still apply (no buy after 09:27 ET, a missed exit is sold at the next open).

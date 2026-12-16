@@ -344,3 +344,30 @@ describe("schedules sit inside the job windows (16 Dec late-trigger incident)", 
     }
   });
 });
+
+describe("server pages never pass functions to client components (16 Dec build failure)", () => {
+  it("no prop={(x) => ...} on a client component inside a server page", async () => {
+    const { readFileSync, readdirSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+    const files = walk("app").filter((f) => f.endsWith(".tsx"));
+    const clientNames = new Set<string>();
+    for (const f of files.filter((f) => /^\s*["']use client["']/.test(readFileSync(f, "utf8")))) {
+      for (const m of readFileSync(f, "utf8").matchAll(/export (?:default )?function (\w+)/g)) clientNames.add(m[1]);
+    }
+    expect(clientNames.has("HBars")).toBe(true);
+    const bad: string[] = [];
+    for (const f of files.filter((f) => !/^\s*["']use client["']/.test(readFileSync(f, "utf8")))) {
+      const src = readFileSync(f, "utf8");
+      for (const name of clientNames) {
+        for (const m of src.matchAll(new RegExp(`<${name}\\b`, "g"))) {
+          // the tag runs to its self-closing "/>" (an arrow's ">" inside a prop must not end it)
+          const rest = src.slice(m.index!, m.index! + 3000);
+          const tag = rest.slice(0, (rest.indexOf("/>") + 1 || rest.length) + 1);
+          if (/\w+=\{\s*(\([^)]*\)|[a-z]\w*)\s*=>/.test(tag) || /\w+=\{\s*function\b/.test(tag)) bad.push(`${f}: <${name}> gets a function prop`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
