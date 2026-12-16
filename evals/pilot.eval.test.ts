@@ -684,3 +684,82 @@ describe("buy window at the order point", () => {
     expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(bought);
   });
 });
+
+describe("self-repair supervisor (layer 3)", () => {
+  const sup = async (w: World) => {
+    const { runJob } = await import("../lib/jobs/runtime");
+    const { supervisorJob } = await import("../lib/jobs/supervisor");
+    return supervisorJob(w.ctx, (j) => runJob(j, w.ctx));
+  };
+  it("[critical] recovers a missed morning: decide never fired, the supervisor runs it and sends the report before the open", async () => {
+    const w = await makeWorld({ items: [news({ id: "s1", ticker: "ACME", published_at: "2026-12-16T11:00:00Z" })] });
+    w.clock.set("2026-12-16T13:40:00Z"); // 08:40 ET, primary decide and backups all missed
+    let r = await sup(w);
+    for (let i = 0; i < 5 && r.done === false; i++) r = await sup(w);
+    expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(1);
+    expect(w.mailer.sent.length).toBe(1);
+    const ev = await w.store.select("events", { eq: { step: "self_repair" } });
+    expect(ev.map((e) => e.job)).toEqual(expect.arrayContaining(["decide", "report"]));
+  });
+  it("[critical] when everything already ran, a supervisor firing changes nothing (no second buy, no second email)", async () => {
+    const w = await makeWorld({ items: [news({ id: "s2", ticker: "ACME", published_at: "2026-12-16T11:00:00Z" })] });
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx);
+    w.clock.set("2026-12-16T14:02:00Z");
+    await reportJob(w.ctx);
+    const buys = w.broker.submitted.length, mails = w.mailer.sent.length;
+    w.clock.set("2026-12-16T14:10:00Z");
+    await sup(w);
+    expect(w.broker.submitted.length).toBe(buys);
+    expect(w.mailer.sent.length).toBe(mails);
+  });
+  it("[critical] stop rule: a job that keeps failing is retried at most 4 times a day, then flagged 'needs attention' and shown in the report", async () => {
+    const w = await makeWorld();
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx);
+    const broker = w.ctx.broker;
+    w.ctx.broker = null; // after-open fails: broker unavailable
+    (w.ctx as any).brokerError = "test outage";
+    for (let i = 0; i < 6; i++) {
+      w.clock.set(`2026-12-16T15:${String(10 + i * 5).padStart(2, "0")}:00Z`);
+      await sup(w);
+    }
+    const fails = (await w.store.select("events", { eq: { step: "self_repair" } })).filter((e) => e.job === "after-open");
+    expect(fails.length).toBe(4);
+    expect((await w.store.select("events", { eq: { step: "needs_attention" } })).length).toBeGreaterThanOrEqual(1);
+    w.ctx.broker = broker;
+    const { composeReport } = await import("../lib/jobs/report");
+    const { body } = await composeReport(w.ctx, "2026-12-16");
+    expect(body).toMatch(/Needs attention: after-open/);
+  });
+  it("[high] one job crashing does not stop the supervisor checking the others", async () => {
+    const { supervisorJob } = await import("../lib/jobs/supervisor");
+    const w = await makeWorld();
+    w.clock.set("2026-12-16T13:40:00Z");
+    const seen: string[] = [];
+    const r = await supervisorJob(w.ctx, async (j) => {
+      seen.push(j);
+      if (j === "mail-poll") throw new Error("imap down");
+      return { job: j, run_key: j, status: "ok", done: true, summary: {} };
+    });
+    expect(seen).toEqual(expect.arrayContaining(["mail-poll", "decide"]));
+    expect(r.status).toBe("ok");
+  });
+});
+
+describe("database retry only where it is safe", () => {
+  it("[critical] a connection failure is retried; a failure after the query was sent is never retried", async () => {
+    const { PostgresStore, isConnectFailure } = await import("../lib/store/postgres");
+    expect(isConnectFailure({ message: "timeout exceeded when trying to connect" })).toBe(true);
+    expect(isConnectFailure({ code: "ECONNREFUSED" })).toBe(true);
+    expect(isConnectFailure({ message: "Connection terminated unexpectedly" })).toBe(false);
+    let calls = 0;
+    const flaky = new PostgresStore({ query: async () => { calls++; if (calls === 1) throw Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }); return { rows: [{ ok: 1 }] }; } });
+    expect(await flaky.select("x")).toEqual([{ ok: 1 }]);
+    expect(calls).toBe(2);
+    let sent = 0;
+    const broken = new PostgresStore({ query: async () => { sent++; throw new Error("Connection terminated unexpectedly"); } });
+    await expect(broken.insert("x", { a: 1 })).rejects.toThrow();
+    expect(sent).toBe(1);
+  });
+});

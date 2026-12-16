@@ -4,6 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added (layered recovery and self-repair, 16 Dec)
+- **Supervisor job (`lib/jobs/supervisor.ts`), the self-repair layer.** Fired by Vercel once an hour from 12:30 to 23:30 UTC (12 crons) and by GitHub every 30 minutes (the old mail-poll slot; it reads mail first). Each firing checks, in pipeline order, what should have happened by now in New York time and re-runs whatever is missing, failed or half-done, inside that job's window: decide (07:00-09:30 ET), report (after decide, before 09:30 ET), after-open (09:35-16:00 ET), final-flatten when positions are due and unsold (14:00-15:50 ET), settle (after 16:00 ET). Every job is idempotent, so a firing when all is well changes nothing.
+- **Recovery layers:** 1) the primary Vercel cron; 2) GitHub backup slots and Vercel self-continuation; 3) the supervisor, from two independent schedulers; 4) a stop rule: at most 4 failed attempts per job per day, then the job is flagged `needs_attention` (no loops, no runaway cost); safe defaults still apply (no buy after 09:27 ET, a missed exit is sold at the next open).
+- **Database retry, connection failures only** (e.g. Neon waking up): up to 3 tries with back-off. A failure after the query was sent is never retried, so an insert cannot be duplicated.
+- **Feedback on the system itself:** the evening report's System health section now says which jobs the supervisor re-ran and which need attention. Events are stamped with the job clock.
+- Evals: missed morning recovered (buy + report), no double buy or email when all ran, stop rule after 4 failures shown in the report, one crashing job does not stop the others, DB retry only on connect failures. Mutation-checked.
+- Revert: remove the supervisor crons from `vercel.json` and map the GitHub `7,37` slot back to mail-poll.
+
 ### Fixed (sweep for the same class of bug, 16 Dec)
 - **Buys are refused outside 07:00-09:27 ET at the order point itself,** whichever job calls it. Before, the buy step accepted any time before 09:27 ET (so 01:34 ET produced orders) and any time after 16:00 ET (a day order then fills the next session while the trade records today as its entry date, breaking the hold rule). Before 07:00 nothing is sent and candidates are kept for the morning run. Eval: `buy window at the order point`.
 - **GitHub workflow skips scheduled slots more than 45 minutes late** (mail-poll excepted; small early starts allowed), so late deliveries no longer hit the endpoint or produce failure emails. The server-side window remains the real guard.

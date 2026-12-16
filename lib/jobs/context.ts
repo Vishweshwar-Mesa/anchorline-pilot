@@ -37,7 +37,7 @@ export interface JobResult {
 // ---------------- events ----------------
 export async function logEvent(ctx: JobContext, e: { job: string; run_key?: string; step: string; level?: "info" | "warn" | "error" | "halt"; input_summary?: string; output?: string; reasoning?: string }) {
   try {
-    await ctx.store.insert("events", { ...e, level: e.level ?? "info", output: redact(e.output), input_summary: redact(e.input_summary), reasoning: redact(e.reasoning) });
+    await ctx.store.insert("events", { created_at: ctx.now().toISOString(), ...e, level: e.level ?? "info", output: redact(e.output), input_summary: redact(e.input_summary), reasoning: redact(e.reasoning) });
   } catch {
     /* logging must never break a job */
   }

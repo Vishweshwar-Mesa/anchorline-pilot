@@ -130,6 +130,12 @@ export async function composeReport(ctx: JobContext, d: string): Promise<{ body:
   const latest = new Map<string, Row>();
   for (const j of jobs) if (!latest.has(j.job)) latest.set(j.job, j);
   for (const [name, j] of latest) L.push(`- ${name}: ${j.status} at ${fmtIST(j.started_at)}${j.error ? ` (${String(j.error).slice(0, 120)})` : ""}`);
+  // Feedback on the system itself: what the supervisor repaired since the last report, and anything it gave up on.
+  const ops = (await s.select("events", { gte: { created_at: since }, order: { col: "created_at", asc: true }, limit: 500 })).filter((e) => e.step === "self_repair" || e.step === "needs_attention");
+  const repaired = [...new Set(ops.filter((e) => e.step === "self_repair" && !/failed/.test(String(e.output))).map((e) => e.job))];
+  const attention = [...new Set(ops.filter((e) => e.step === "needs_attention").map((e) => e.job))];
+  L.push(repaired.length ? `- Self-repair: re-ran ${repaired.join(", ")} after a missed or failed run.` : "- Self-repair: nothing needed re-running.");
+  if (attention.length) L.push(`- Needs attention: ${attention.join(", ")} kept failing; retries stopped for today.`);
   if (ctx.env.DASHBOARD_URL) L.push(`Dashboard: ${ctx.env.DASHBOARD_URL}/karthik`);
   L.push("");
   L.push("Paper money, not investment advice.");

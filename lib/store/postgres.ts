@@ -19,6 +19,12 @@ const JSON_COLS = new Set(["raw", "analysis", "gate", "gate_result", "config", "
 
 let pool: Pool | null = null;
 
+/** Errors raised before a query is sent: connecting timed out, was refused, or the host could not be resolved. */
+export function isConnectFailure(e: any): boolean {
+  const msg = String(e?.message ?? "");
+  return ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT"].includes(e?.code) || /timeout exceeded when trying to connect|Connection terminated due to connection timeout|connect ETIMEDOUT/i.test(msg);
+}
+
 export class PostgresStore implements Store {
   constructor(private db: { query(sql: string, params?: unknown[]): Promise<{ rows: any[] }> }) {}
 
@@ -36,12 +42,20 @@ export class PostgresStore implements Store {
     return v;
   }
   private async q(sql: string, params: unknown[]): Promise<Row[]> {
-    try {
-      const r = await this.db.query(sql, params);
-      return r.rows.map(normalize);
-    } catch (e: any) {
-      if (e?.code === "23505") throw new UniqueViolation(e.message);
-      throw new Error(`db: ${e?.message ?? e}`);
+    // Retry ONLY when the connection could not be made (the query never reached the database), e.g. Neon waking from
+    // sleep. A failure after the query was sent is never retried: an insert might have committed, and a retry could duplicate it.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const r = await this.db.query(sql, params);
+        return r.rows.map(normalize);
+      } catch (e: any) {
+        if (e?.code === "23505") throw new UniqueViolation(e.message);
+        if (attempt < 3 && isConnectFailure(e)) {
+          await new Promise((res) => setTimeout(res, attempt * 1500));
+          continue;
+        }
+        throw new Error(`db: ${e?.message ?? e}`);
+      }
     }
   }
   private ins(table: string, rows: Row[], tail: string) {

@@ -1,4 +1,5 @@
 import { AlpacaPaperBroker, PaperUrlError } from "../broker/alpaca";
+import { supervisorJob } from "./supervisor";
 import { readEnv } from "../config";
 import { GmailMailer } from "../email/transport";
 import { AnthropicProvider, FallbackProvider, GeminiProvider, LlmProvider } from "../llm/client";
@@ -72,6 +73,8 @@ export const JOBS: Record<string, (ctx: JobContext) => Promise<JobResult>> = {
   "final-flatten": finalFlattenJob,
   settle: settleJob,
   enforce: enforceJob,
+  // self-repair layer: re-runs whatever is missing, failed or half-done, inside each job's window (lib/jobs/supervisor.ts)
+  supervisor: (ctx) => supervisorJob(ctx, (job) => runJob(job, ctx)),
 };
 
 export async function runJob(name: string, ctx: JobContext): Promise<JobResult> {

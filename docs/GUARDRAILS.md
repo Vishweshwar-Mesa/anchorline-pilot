@@ -32,6 +32,7 @@ Status legend: **present** (enforced in code and tested), **weak** (enforced but
 | 25 | Adverse-news exits | weak | depend on LLM triage of held tickers; if the LLM is killed, time exits and stops still protect | |
 | 26 | Dashboard pages match DESIGN.md | present | screens /karthik, /family/07, /owner, /demo, /api/health exist; screenshots pending deploy | |
 | 27 | Jobs act only at the right time, whatever triggers them | present | `JOB_WINDOWS_ET` + `outsideWindow` (no run key written outside the window); buys only 07:00-09:27 ET at the order point (`placeEntries`); report waits for today's decide; GitHub workflow skips slots >45 min late; unit test ties every cron in `vercel.json` and `jobs.yml` to its window | evals `late or early scheduler triggers`, `buy window at the order point`; tests `schedules sit inside the job windows`. Added after GitHub delivered 15 Dec's schedule ~17 h late on 16 Dec |
+| 28 | Layered recovery and self-repair | present | 1) primary Vercel cron per job; 2) GitHub backup slots + Vercel self-continuation; 3) `supervisorJob` fired hourly 12-23 UTC by Vercel and every 30 min by GitHub re-runs anything missing, failed or half-done inside its window; 4) stop rule: max 4 failed attempts per job per day, then `needs_attention`; 5) DB retry only on connection failures; evening report states what was repaired | evals `self-repair supervisor (layer 3)`, `database retry only where it is safe`; mutation-checked |
 
 ## Five trust parameters
 

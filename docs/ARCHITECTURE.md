@@ -85,3 +85,12 @@ The LLM box has no arrow to the broker. Only the risk gate can create an order i
 - **Rent:** model (Gemini, Anthropic as backup), hosting (Vercel), database (Neon Postgres), broker and market data (Alpaca), mailbox (Gmail), scheduler (Vercel Cron, GitHub Actions as second). None of these is a differentiator, and all have free or near-free tiers.
 - **Own (build):** the news-scoring rubric and prompts, the deterministic risk gate, the source-trust learning loop, the reason ledger and the format validator. These are the parts the committee must be able to audit, so they live in our code and tests.
 - **Not built:** no agent framework (a pipeline is enough; see ADR 0002), no human approval screen (the brief requires full autonomy; see ADR 0003).
+
+
+## Recovery layers (16 Dec)
+
+1. Primary Vercel cron per job (`vercel.json`).
+2. GitHub Actions backup slots (`.github/workflows/jobs.yml`) and the Vercel handler's self-continuation (`?hop=n`).
+3. Supervisor (`lib/jobs/supervisor.ts`): fired hourly 12:30-23:30 UTC by Vercel and every 30 min by GitHub; re-runs missing, failed or half-done jobs inside their New York windows (`JOB_WINDOWS_ET`).
+4. Stop rule: 4 failed attempts per job per day, then `needs_attention` in the events log, the dashboard and the evening report.
+5. Database: connection-failure retry only (`isConnectFailure`).

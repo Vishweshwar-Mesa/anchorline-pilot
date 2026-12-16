@@ -13,7 +13,7 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
 | Dashboard: tool with left sidebar. Views `/` overview, `/owner` Mr Anand, `/karthik`, `/committee`, `/families` + `/family/01..14` (one representative each, capacity 50); admin `/admin/orders`, `/admin/runs`, `/admin/roi`, `/admin/logs`, `/admin/sources`; `/demo`, `/api/health`. No login | Redesigned 15 Dec with a live home page, GSAP motion and charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
 | Unit + integration tests | 50/50 |
-| Evals (deploy gate) | 74/74 on the memory store and on real Postgres (PGlite, in CI) |
+| Evals (deploy gate) | 79/79 on the memory store and on real Postgres (PGlite, in CI) |
 | Replay of a full pilot day (`npm run replay`) | Works with no network |
 | Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |
 | GitHub repo | github.com/Vishweshwar-Mesa/anchorline-pilot (public); CI green |
@@ -41,7 +41,7 @@ Trades: 15 Dec buys (3) expired unfilled (auction orders; fixed). Conditions v3 
 
 Audit 15 Dec items: all fixed (see CHANGELOG "A-to-Z audit"), except:
 - Dashboard loaders read large tables; cached 30 s, should aggregate in SQL.
-- GitHub scheduled runs started firing on 15 Dec evening, but delivered 15 Dec's schedule ~17 hours late on 16 Dec (01:00-02:30 ET). Jobs now refuse to run outside their New York window, so late or early triggers are harmless. Vercel Cron remains the primary scheduler.
+- GitHub scheduled runs started firing on 15 Dec evening, but delivered 15 Dec's schedule ~17 hours late on 16 Dec (01:00-02:30 ET). Jobs now refuse to run outside their New York window, so late or early triggers are harmless. Vercel Cron remains the primary scheduler; a supervisor (hourly on Vercel, every 30 min on GitHub) re-runs anything missed or failed, with a 4-attempt stop rule.
 
 1. **Late start.** The build ran into 15 Dec IST, after the 13 Dec deadline; 14 Dec was missed. The first possible trading run is decide at 18:45 IST on 15 Dec, so at most 4 trading days remain. Reaching 20 completed trades with a 3-day hold is unlikely without invented reasons, which the system will not do. The pace controller lowers min_score (floor 0.50) but never invents trades.
 2. **ASSUMED: holding rule.** Entry day is day 1; sell at the open of day 3; anything past 18 Dec closes at the 18 Dec close (ADR 0007).
