@@ -1,8 +1,8 @@
 import { STARTING_EQUITY, isDryRun } from "../config";
 import { renderSubject } from "../email/format";
 import { Row } from "../store/types";
-import { fmtIST } from "../time";
-import { JobContext, JobResult, llmSpend, loadCalendar, loadConfig, loadContract, logEvent, markSkipped, runOnce, tradeDate } from "./context";
+import { etMinutes, fmtIST } from "../time";
+import { JobContext, JobResult, llmSpend, loadCalendar, loadConfig, loadContract, logEvent, markSkipped, runOnce, tradeDate, outsideWindow } from "./context";
 import { sendTracked } from "./mail";
 
 const usd = (n: number | null | undefined) => (n == null || !Number.isFinite(Number(n)) ? "-" : `$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -140,6 +140,12 @@ export async function reportJob(ctx: JobContext): Promise<JobResult> {
   const d = tradeDate(ctx);
   const cal = await loadCalendar(ctx);
   if (!cal.isTradingDay(d)) return markSkipped(ctx, "report", `report:${d}`, "not a US trading day");
+  const late = await outsideWindow(ctx, "report");
+  if (late) return late;
+  // Report on today's decision: wait for decide to finish, except from 09:00 ET, when the backup report goes out
+  // anyway and says the decision job has not finished (sent before the 09:30 ET open).
+  const [dec] = await ctx.store.select("job_runs", { eq: { run_key: `decide:${d}` } });
+  if (dec?.status !== "ok" && etMinutes(ctx.now()) < 9 * 60) return { job: "report", run_key: `report:${d}`, status: "skipped", done: true, summary: { reason: "waiting for today's decision job to finish" } };
   return runOnce(ctx, "report", `report:${d}`, async () => {
     const { contract } = await loadContract(ctx);
     const { body, quiet } = await composeReport(ctx, d);

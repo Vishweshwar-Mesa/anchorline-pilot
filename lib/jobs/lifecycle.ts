@@ -4,7 +4,7 @@ import { reconcile } from "../risk/reconcile";
 import { Row } from "../store/types";
 import { TradingCalendar, etMinutes } from "../time";
 import { loopHealth, updateTrust } from "../trust";
-import { JobContext, JobResult, loadCalendar, loadConfig, logEvent, markSkipped, runOnce, tradeDate } from "./context";
+import { JobContext, JobResult, loadCalendar, loadConfig, logEvent, markSkipped, runOnce, tradeDate, outsideWindow } from "./context";
 import { cancelProtective, clientOrderId, refreshOrder, submitTracked } from "./orders";
 
 const DEAD = ["canceled", "expired", "rejected"];
@@ -190,6 +190,8 @@ export async function afterOpenJob(ctx: JobContext): Promise<JobResult> {
   const d = tradeDate(ctx);
   const cal = await loadCalendar(ctx);
   if (!cal.isTradingDay(d)) return markSkipped(ctx, "after-open", `after-open:${d}`, "not a US trading day");
+  const late = await outsideWindow(ctx, "after-open");
+  if (late) return late;
   return runOnce(ctx, "after-open", `after-open:${d}`, async () => {
     if (!ctx.broker) throw new Error(`broker unavailable: ${ctx.brokerError}`);
     const { cfg } = await loadConfig(ctx);
@@ -208,6 +210,8 @@ export async function settleJob(ctx: JobContext): Promise<JobResult> {
   const d = tradeDate(ctx);
   const cal = await loadCalendar(ctx);
   if (!cal.isTradingDay(d)) return markSkipped(ctx, "settle", `settle:${d}`, "not a US trading day");
+  const late = await outsideWindow(ctx, "settle");
+  if (late) return late;
   return runOnce(ctx, "settle", `settle:${d}`, async () => {
     if (!ctx.broker) throw new Error(`broker unavailable: ${ctx.brokerError}`);
     const { cfg } = await loadConfig(ctx);

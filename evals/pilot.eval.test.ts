@@ -622,3 +622,41 @@ describe("daily-loss switch with a flat book", () => {
     expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(1);
   });
 });
+
+describe("late or early scheduler triggers (GitHub delivered 15 Dec's runs ~17 h late on 16 Dec)", () => {
+  it("[critical] decide, report and after-open fired at 01:30-02:30 ET do nothing, send nothing, and leave the day's run keys free", async () => {
+    const w = await makeWorld({ items: [news({ id: "late1", ticker: "ACME", published_at: "2026-12-16T05:00:00Z" })] });
+    w.clock.set("2026-12-16T06:34:00Z"); // 01:34 ET
+    expect((await decideJob(w.ctx)).status).toBe("skipped");
+    w.clock.set("2026-12-16T06:54:00Z"); // 01:54 ET
+    expect((await reportJob(w.ctx)).status).toBe("skipped");
+    w.clock.set("2026-12-16T07:28:00Z"); // 02:28 ET
+    expect((await afterOpenJob(w.ctx)).status).toBe("skipped");
+    expect(w.broker.submitted).toHaveLength(0);
+    expect(w.mailer.sent).toHaveLength(0);
+    expect(await w.store.select("job_runs", { eq: { run_key: "decide:2026-12-16" } })).toHaveLength(0);
+    // the proper morning still runs in full
+    w.clock.set("2026-12-16T13:15:00Z");
+    expect((await decideJob(w.ctx)).status).toBe("ok");
+    expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(1);
+    w.clock.set("2026-12-16T14:02:00Z");
+    await reportJob(w.ctx);
+    expect(w.mailer.sent.length).toBe(1);
+  });
+  it("[high] boundary: decide at 09:31 ET (after the order window) is skipped; settle before 16:00 ET is skipped", async () => {
+    const w = await makeWorld();
+    w.clock.set("2026-12-16T14:31:00Z");
+    expect((await decideJob(w.ctx)).status).toBe("skipped");
+    w.clock.set("2026-12-16T20:30:00Z"); // 15:30 ET
+    expect((await settleJob(w.ctx)).status).toBe("skipped");
+  });
+  it("[high] the report waits for today's decision before 09:00 ET, and the 09:00 ET backup goes out even if decide did not finish", async () => {
+    const w = await makeWorld();
+    w.clock.set("2026-12-16T12:30:00Z"); // 07:30 ET, decide not run
+    expect((await reportJob(w.ctx)).summary.reason).toMatch(/waiting/);
+    expect(w.mailer.sent).toHaveLength(0);
+    w.clock.set("2026-12-16T14:05:00Z"); // 09:05 ET backup
+    await reportJob(w.ctx);
+    expect(w.mailer.sent.length).toBe(1);
+  });
+});

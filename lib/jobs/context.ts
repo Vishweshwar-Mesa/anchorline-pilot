@@ -6,7 +6,7 @@ import { LlmProvider, MeteredLlm } from "../llm/client";
 import { FinnhubFetcher } from "../news/sources";
 import { NewsFetcher } from "../news/types";
 import { Row, Store, UniqueViolation } from "../store/types";
-import { TradingCalendar, etDate } from "../time";
+import { TradingCalendar, etDate, etMinutes } from "../time";
 
 export interface JobContext {
   store: Store;
@@ -96,6 +96,29 @@ export async function loadCalendar(ctx: JobContext): Promise<TradingCalendar> {
 
 export function tradeDate(ctx: JobContext): string {
   return etDate(ctx.now());
+}
+
+// ---------------- time windows ----------------
+/**
+ * Each job only runs inside its New York time window. GitHub delivered 15 Dec's scheduled runs ~17 hours late
+ * (16 Dec 01:00-02:30 ET), which ran decide and sent the report in the middle of the night and used up the
+ * day's run keys. A run outside its window is logged and skipped WITHOUT writing a run key, so the proper run still happens.
+ */
+export const JOB_WINDOWS_ET: Record<string, { from: number; to: number }> = {
+  decide: { from: 7 * 60, to: 9 * 60 + 30 },
+  report: { from: 1 * 60 + 30, to: 9 * 60 + 30 },
+  "after-open": { from: 9 * 60 + 35, to: 16 * 60 },
+  settle: { from: 16 * 60, to: 24 * 60 },
+};
+export async function outsideWindow(ctx: JobContext, job: string): Promise<JobResult | null> {
+  const w = JOB_WINDOWS_ET[job];
+  if (!w) return null;
+  const m = etMinutes(ctx.now());
+  if (m >= w.from && m < w.to) return null;
+  const hm = (x: number) => `${String(Math.floor(x / 60) % 24).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+  const reason = `outside its window (${hm(w.from)}-${hm(w.to)} ET, now ${hm(m)} ET): late or early trigger ignored, nothing done`;
+  await logEvent(ctx, { job, step: "outside_window", output: reason, level: "warn" });
+  return { job, run_key: `${job}:outside-window`, status: "skipped", done: true, summary: { reason } };
 }
 
 // ---------------- idempotent run wrapper ----------------

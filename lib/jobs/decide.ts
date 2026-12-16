@@ -11,7 +11,7 @@ import { reconcile } from "../risk/reconcile";
 import { computeScore } from "../scoring";
 import { Row } from "../store/types";
 import { TradingCalendar, etMinutes } from "../time";
-import { JobContext, JobResult, llmSpend, loadCalendar, loadConfig, logEvent, markSkipped, metered, runOnce, timeLeft, tradeDate } from "./context";
+import { JobContext, JobResult, llmSpend, loadCalendar, loadConfig, logEvent, markSkipped, metered, runOnce, timeLeft, tradeDate, outsideWindow } from "./context";
 import { ingestOnce } from "./ingest";
 import { cancelProtective, clientOrderId, refreshOrder, submitTracked } from "./orders";
 
@@ -33,6 +33,8 @@ export async function decideJob(ctx: JobContext): Promise<JobResult> {
   const d = tradeDate(ctx);
   const cal = await loadCalendar(ctx);
   if (!cal.isTradingDay(d)) return markSkipped(ctx, "decide", `decide:${d}`, "not a US trading day");
+  const late = await outsideWindow(ctx, "decide");
+  if (late) return late;
   return runOnce(ctx, "decide", `decide:${d}`, async (rk) => {
     const t0 = Date.now();
     const { cfg, version } = await loadConfig(ctx);
