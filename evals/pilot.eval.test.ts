@@ -660,3 +660,27 @@ describe("late or early scheduler triggers (GitHub delivered 15 Dec's runs ~17 h
     expect(w.mailer.sent.length).toBe(1);
   });
 });
+
+describe("buy window at the order point", () => {
+  it("[critical] the buy step itself sends nothing at 01:34 ET or at 17:00 ET, and keeps candidates for the morning", async () => {
+    const { placeEntries } = await import("../lib/jobs/decide");
+    const { loadConfig, loadCalendar } = await import("../lib/jobs/context");
+    const w = await makeWorld();
+    w.clock.set("2026-12-16T13:15:00Z");
+    await decideJob(w.ctx); // a real morning: scores ACME and buys it
+    const bought = w.broker.submitted.filter((o) => o.side === "buy").length;
+    expect(bought).toBe(1);
+    // fresh scored candidate, then the buy step is called at the wrong hours by any caller
+    await w.store.update("trades", {}, {});
+    const [c] = await w.store.select("candidates", { eq: { trade_date: "2026-12-16" } });
+    await w.store.insert("candidates", { ...c, id: undefined, ticker: "BETA", news_item_id: c.news_item_id, status: "scored", stage: "thesis" });
+    const { cfg, version } = await loadConfig(w.ctx);
+    const cal = await loadCalendar(w.ctx);
+    for (const at of ["2026-12-16T06:34:00Z", "2026-12-16T22:00:00Z"]) {
+      w.clock.set(at);
+      const r = await placeEntries(w.ctx, "2026-12-16", cfg, version, cal);
+      expect(r.halted).toBeTruthy();
+    }
+    expect(w.broker.submitted.filter((o) => o.side === "buy").length).toBe(bought);
+  });
+});

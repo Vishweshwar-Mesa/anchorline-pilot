@@ -314,3 +314,33 @@ describe("credible outlets only (15 Dec)", () => {
     for (const bad of ["SeekingAlpha", "Twitter", "reddit", "", undefined, "StockTwits"]) expect(isCredibleOutlet(bad)).toBe(false);
   });
 });
+
+describe("schedules sit inside the job windows (16 Dec late-trigger incident)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { JOB_WINDOWS_ET } = await import("../lib/jobs/context");
+  const windows: Record<string, { from: number; to: number }> = { ...JOB_WINDOWS_ET, "final-flatten": { from: 9 * 60 + 30, to: 16 * 60 } };
+  const ET_OFFSET = -5 * 60; // pilot is 14-18 Dec: US Eastern Standard Time, UTC-5
+  const toEt = (utcMin: number) => (utcMin + ET_OFFSET + 1440) % 1440;
+  const inside = (job: string, m: number) => m >= windows[job].from && m < windows[job].to;
+
+  it("every GitHub schedule slot for a windowed job lands inside that job's window", () => {
+    const yml = readFileSync(".github/workflows/jobs.yml", "utf8");
+    const slots = [...yml.matchAll(/^\s+((?:"[^"]+"\|?)+)\) J=([a-z-]+) ;;/gm)].flatMap((m) => m[1].split("|").map((s) => ({ cron: s.replace(/"/g, ""), job: m[2] })));
+    expect(slots.length).toBeGreaterThanOrEqual(12);
+    for (const { cron, job } of slots) {
+      if (!windows[job]) continue;
+      const [mi, h] = cron.split(" ").map(Number);
+      expect(inside(job, toEt(h * 60 + mi)), `${job} at "${cron}" is outside its window`).toBe(true);
+    }
+  });
+  it("every Vercel cron for a windowed job starts inside its window, and decide's whole hour is inside", () => {
+    const v = JSON.parse(readFileSync("vercel.json", "utf8"));
+    for (const c of v.crons as { path: string; schedule: string }[]) {
+      const job = c.path.split("/").pop()!;
+      if (!windows[job]) continue;
+      const h = Number(c.schedule.split(" ")[1]); // Hobby fires anywhere within the hour
+      expect(inside(job, toEt(h * 60)), `${job} cron hour ${h} UTC starts outside its window`).toBe(true);
+      if (job === "decide") expect(inside(job, toEt(h * 60 + 59))).toBe(true);
+    }
+  });
+});

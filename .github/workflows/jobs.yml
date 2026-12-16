@@ -47,12 +47,21 @@ jobs:
             "31 21 * * 1-5"|"17 23 * * 1-5") J=settle ;;
             *) J="${{ github.event.inputs.job }}" ;;
           esac
+          # GitHub can deliver scheduled runs hours late (16 Dec: 15 Dec's schedule arrived ~17 h late). Skip any
+          # scheduled run more than 45 minutes after its slot; the server also refuses out-of-window jobs.
+          if [ -n "$S" ] && [ "$J" != "mail-poll" ]; then
+            SM=$(echo "$S" | awk '{print $1}'); SH=$(echo "$S" | awk '{print $2}')
+            NOW=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) )); SLOT=$(( SH * 60 + SM ))
+            LATE=$(( (NOW - SLOT + 1440) % 1440 ))
+            if [ "$LATE" -gt 45 ] && [ "$LATE" -lt 1380 ]; then echo "scheduled slot $S is $LATE minutes late: skipped"; J=skip; fi
+          fi
           echo "job=$J" >> "$GITHUB_OUTPUT"
       - name: Call job endpoint (loops while the job reports done=false, e.g. chunked decide)
         env:
           BASE: ${{ secrets.JOB_BASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           JOB: ${{ steps.pick.outputs.job }}
+        if: steps.pick.outputs.job != 'skip'
         run: |
           if [ -z "$BASE" ] || [ -z "$CRON_SECRET" ]; then echo "JOB_BASE_URL / CRON_SECRET secrets missing"; exit 1; fi
           for i in $(seq 1 12); do

@@ -23,6 +23,7 @@ interface DecideState {
   summary: Record<string, any>;
 }
 
+const ENTRY_OPEN_MIN = 7 * 60; // 7:00 ET: earliest buy (pre-market prices and the morning news exist)
 const OPG_CUTOFF_MIN = 9 * 60 + 27; // 9:27 ET: last moment to queue a buy for the open (no chasing intraday)
 // Separate deadlines so a slow first pass cannot use up the full-analysis window.
 const TRIAGE_STOP_MIN = 9 * 60 + 5; // first pass stops taking new items at 9:05 ET
@@ -366,8 +367,15 @@ export async function placeEntries(ctx: JobContext, d: string, cfg: PilotConfig,
     out.halted = `broker unavailable: ${ctx.brokerError}`;
     return out;
   }
-  if (etm >= OPG_CUTOFF_MIN && etm < 16 * 60) {
-    out.halted = "order window for the open has passed (9:28 ET): no entries today, no chasing intraday";
+  // Buys are sent ONLY between 07:00 and 09:27 ET on the trade date, whichever job asks. Before 07:00 there is no
+  // pre-market price and the morning's news is missing (a late scheduler trigger placed buys at 01:34 ET on 16 Dec);
+  // after 16:00 a day order would fill the NEXT session while the trade records today as its entry date.
+  if (etm < ENTRY_OPEN_MIN) {
+    out.halted = "too early for buys (before 07:00 ET): nothing sent, candidates kept for the morning run";
+    return out;
+  }
+  if (etm >= OPG_CUTOFF_MIN) {
+    out.halted = "order window for the open has passed (9:27 ET): no entries today, no chasing intraday";
     for (const c of candidates) await ctx.store.update("candidates", { id: c.id }, { status: "rejected", reject_reason: out.halted });
     return out;
   }

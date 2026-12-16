@@ -31,6 +31,7 @@ Status legend: **present** (enforced in code and tested), **weak** (enforced but
 | 24 | Sector blocklist | weak | Finnhub `finnhubIndustry` + synonym table; unknown sector fails closed | |
 | 25 | Adverse-news exits | weak | depend on LLM triage of held tickers; if the LLM is killed, time exits and stops still protect | |
 | 26 | Dashboard pages match DESIGN.md | present | screens /karthik, /family/07, /owner, /demo, /api/health exist; screenshots pending deploy | |
+| 27 | Jobs act only at the right time, whatever triggers them | present | `JOB_WINDOWS_ET` + `outsideWindow` (no run key written outside the window); buys only 07:00-09:27 ET at the order point (`placeEntries`); report waits for today's decide; GitHub workflow skips slots >45 min late; unit test ties every cron in `vercel.json` and `jobs.yml` to its window | evals `late or early scheduler triggers`, `buy window at the order point`; tests `schedules sit inside the job windows`. Added after GitHub delivered 15 Dec's schedule ~17 h late on 16 Dec |
 
 ## Five trust parameters
 

@@ -4,6 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed (sweep for the same class of bug, 16 Dec)
+- **Buys are refused outside 07:00-09:27 ET at the order point itself,** whichever job calls it. Before, the buy step accepted any time before 09:27 ET (so 01:34 ET produced orders) and any time after 16:00 ET (a day order then fills the next session while the trade records today as its entry date, breaking the hold rule). Before 07:00 nothing is sent and candidates are kept for the morning run. Eval: `buy window at the order point`.
+- **GitHub workflow skips scheduled slots more than 45 minutes late** (mail-poll excepted; small early starts allowed), so late deliveries no longer hit the endpoint or produce failure emails. The server-side window remains the real guard.
+- **Regression test ties schedules to windows:** every GitHub slot and every Vercel cron for decide, report, after-open, final-flatten and settle must land inside its job's window (decide's whole Vercel hour). Moving a schedule outside fails the build.
+- Mutation-checked: disabling the job-window guard, the buy-window guard, or moving a cron outside its window each makes the tests fail.
+- Checked and fine: final-flatten sends only while the market is open; night-time exits for the open queue correctly; mail-poll's report trigger is covered by the report window; a missed final-flatten is caught at the next open.
+- Known gap: if every settle trigger (Vercel 17:00-17:59 ET, GitHub 16:31 and 18:17 ET) is missed, that day's settle does not run late; the next settle and after-open sync fills and exits, but the closing snapshot for that day is missing.
+
 ### Fixed (incident 16 Dec: GitHub delivered 15 Dec's scheduled runs ~17 hours late)
 - **What happened.** Between 05:51 and 07:28 UTC on 16 Dec (01:00-02:30 ET), GitHub Actions ran 15 Dec's delayed schedule in a burst. Our jobs trusted the trigger: decide ran at 01:34 ET (2 buy orders queued for the open: TRMB, UNH, each from a real news item and passing every rule, but decided before the morning news and pre-market prices), the evening report was sent at 12:24 IST, and after-open ran before the open (the two failed GitHub runs the owner was emailed about). The day's run keys were used up, so the proper 16 Dec decide and report would have been skipped, and 430 of 600 first-pass calls were spent.
 - **Fix: every job runs only inside its New York time window** (`JOB_WINDOWS_ET` in `lib/jobs/context.ts`): decide 07:00-09:30 ET, report 01:30-09:30 ET and only after today's decide has finished (from 09:00 ET the backup goes out anyway and says decide did not finish), after-open 09:35-16:00 ET, settle after 16:00 ET. A trigger outside its window is logged (`outside_window`) and does nothing; it writes no run key, so the proper run still happens. Evals: `late or early scheduler triggers` (3 cases, including a replay of the incident).
