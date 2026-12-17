@@ -13,6 +13,7 @@
     "evals": "vitest run evals --reporter=default --reporter=json --outputFile=evals/report.json && EVAL_STORE=pglite vitest run evals",
     "evals:checker": "node scripts/maker-checker.mjs",
     "replay": "tsx scripts/replay-day.ts",
+    "smoke": "node scripts/smoke.mjs",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "evals:pg": "EVAL_STORE=pglite vitest run evals",
     "shadow": "tsx --env-file=.env scripts/shadow-decide.ts"

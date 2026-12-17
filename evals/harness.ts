@@ -12,14 +12,15 @@ import { MemoryStore } from "../lib/store/memory";
 import { PostgresStore } from "../lib/store/postgres";
 import { Store } from "../lib/store/types";
 import { readFileSync } from "node:fs";
-import { afterEach } from "vitest";
 
 // Each world opens its own in-process Postgres; close them after every test so memory does not build up across the run
 // (unclosed instances made later cases 50-100x slower and tripped the 20 s timeout).
 const openDbs: { close: () => Promise<void> }[] = [];
-afterEach(async () => {
+/** Close every PGlite opened since the last call. The eval file registers it with afterEach; kept out of here
+ * so the harness has no vitest import and `npm run replay` (plain tsx) can load it. */
+export async function closeOpenDbs() {
   await Promise.all(openDbs.splice(0).map((d) => d.close().catch(() => undefined)));
-});
+}
 
 /** EVAL_STORE=pglite runs every eval against real Postgres (PGlite + the real migration) instead of memory. */
 async function makeStore(): Promise<Store> {

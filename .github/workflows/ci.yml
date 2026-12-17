@@ -21,6 +21,8 @@ jobs:
         run: npm test
       - name: Evals (deploy gate)
         run: npm run evals
+      - name: End-to-end replay of a full pilot day (offline, asserts every stage)
+        run: npm run replay
       - name: Maker-checker eval (second model; skipped without ANTHROPIC_API_KEY secret)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

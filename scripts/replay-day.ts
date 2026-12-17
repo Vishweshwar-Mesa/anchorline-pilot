@@ -10,7 +10,7 @@
 import { decideJob } from "../lib/jobs/decide";
 import { afterOpenJob, settleJob } from "../lib/jobs/lifecycle";
 import { reportJob } from "../lib/jobs/report";
-import { makeWorld, news } from "../evals/harness";
+import { KARTHIK, makeWorld, news } from "../evals/harness";
 
 async function main() {
   const w = await makeWorld({
@@ -39,6 +39,20 @@ async function main() {
   for (const c of cands) console.log(`  ${c.ticker} ${c.status} ${c.reject_reason ?? ""}`);
   console.log("\n== evening email (as sent to the mock mailer)");
   for (const m of w.mailer.sent) console.log(`To: ${m.to}\nSubject: ${m.subject}\n\n${m.text}\n`);
+
+  // End-to-end assertions (CI runs this): the whole day must have happened, from news to learning.
+  const fail: string[] = [];
+  if (!trades.some((t) => t.ticker === "ACME" && t.status === "closed" && t.exit_reason === "stop")) fail.push("ACME was not bought and closed by its stop");
+  if (!cands.some((c) => c.ticker === "BETA" && c.status === "rejected")) fail.push("BETA (weak news) was not rejected");
+  if (w.mailer.sent.length < 1 || w.mailer.sent.some((m) => m.to !== KARTHIK)) fail.push("evening report not sent, or sent to someone other than Karthik");
+  const src = (await w.store.select("sources", { eq: { id: "sec_edgar_8k" } }))[0];
+  if (!(Number(src.trust) < 0.8)) fail.push("source trust did not learn from the loss");
+  if (w.broker.submitted.some((o) => o.symbol === "BETA")) fail.push("an order was sent for a rejected candidate");
+  if (fail.length) {
+    console.error("\nREPLAY FAILED:\n  " + fail.join("\n  "));
+    process.exit(1);
+  }
+  console.log("\nREPLAY PASSED: news -> decide -> report -> fill -> stop exit -> trust update.");
 }
 
 main().catch((e) => {

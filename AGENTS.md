@@ -22,6 +22,7 @@ npm test                    # unit tests (risk gate, config validator, trust, em
 npm run evals               # deploy gate: eval harness against mock broker + fixtures
 npm run dev                 # dashboard on http://localhost:3000
 npm run replay              # dry-run replay of a full pilot day against fixtures (no network)
+npm run smoke               # read-only smoke test of the live site (pages, leaks, 404/401, time budget)
 ```
 
 Jobs are HTTP endpoints `POST /api/jobs/<name>` guarded by `Authorization: Bearer $CRON_SECRET`, triggered by

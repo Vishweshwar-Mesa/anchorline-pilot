@@ -6,15 +6,17 @@ Read this and the whole [CHANGELOG.md](../CHANGELOG.md) before touching anything
 
 An automated, news-driven paper-trading pilot for Anchorline Capital, a family office in Coimbatore serving 14 families. The investment head (Karthik) gets an evening report before every US open and can change conditions by email. Paper money only ($100,000 in an Alpaca paper account). Pilot window: Mon 14 to Fri 18 Dec 2026 (US trading days). Target: at least 20 completed trades, each with a written reason, a source URL and a timestamp, and never an invented reason.
 
-## Status (16 Dec 2026, 15:00 IST)
+## Status (17 Dec 2026, 15:00 IST)
 
 | Area | State |
 |---|---|
 | Code: pipeline, risk gate, broker adapter, jobs, email, learning loop | Built, tested |
 | Dashboard: tool with left sidebar. Views `/` overview, `/owner` Mr Anand, `/karthik`, `/committee`, `/families` + `/family/01..14` (one representative each, capacity 50); admin `/admin/orders`, `/admin/runs`, `/admin/roi`, `/admin/logs`, `/admin/sources`; `/demo`, `/api/health`. No login | Redesigned 15 Dec with a live home page, GSAP motion and charts (equity vs SPY, funnel, reasons, trade cards, cost by model with limits, trust, job grid); every chart has a table view and an empty state; renders an error state with no DB. See `docs/DESIGN.md` |
 | Unit + integration tests | 51/51 |
-| Evals (deploy gate) | 79/79 on the memory store and on real Postgres (PGlite, in CI) |
-| Replay of a full pilot day (`npm run replay`) | Works with no network |
+| Evals (deploy gate) | 82/82 on the memory store and on real Postgres (PGlite, in CI), including a performance and load suite (600 news items) |
+| Replay of a full pilot day (`npm run replay`) | End-to-end test with assertions; runs in CI on every push (it had been broken since 16 Dec by a vitest import in the harness; fixed 17 Dec) |
+| Testing map | `docs/TESTING.md`: the seven Atlassian test types mapped to files and commands, the brief's acceptance matrix, misuse tests, exploratory session notes |
+| Live trades | 16 Dec: 7 bought at the open and 7 sold the same day (3 time exits, 4 stop-loss exits), day P&L -$594.72, equity $99,405.28. 7 of 20 completed; 15 Dec's 3 orders expired unfilled |
 | Database | Neon Postgres `anchorline-pilot-db` (US East, iad1), created through the Vercel Marketplace and connected to the project; migration applied (19 tables, RLS on all); sources seeded |
 | GitHub repo | github.com/Vishweshwar-Mesa/anchorline-pilot (public); CI green |
 | Vercel deploy | Live at https://anchorline-pilot-vish.vercel.app (no login), DB `ok`. Set: `DATABASE_URL`, `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` (paper, verified: ACTIVE, $100,000, 0 orders), `SEC_USER_AGENT`, `CRON_SECRET`, `DRY_RUN=true`, `KARTHIK_EMAIL`, pilot dates. Gmail pilot mailbox set and verified. `ANTHROPIC_API_KEY` set and verified; `DRY_RUN=false` (paper orders from the 15 Dec decide). Code default is Gemini primary; production sets `LLM_PRIMARY=anthropic` (Claude primary, Gemini backup) because Gemini latency (0.8-27 s, Flash timeouts) put the morning window at risk in the 15 Dec shadow run. Finnhub key set and verified, `FINNHUB_API_KEY` (optional) |
@@ -22,6 +24,7 @@ An automated, news-driven paper-trading pilot for Anchorline Capital, a family o
 | Scheduled jobs | GitHub secrets `CRON_SECRET` and `JOB_BASE_URL` set; job endpoint returns 401 without the secret; GitHub cron had not fired by 15 Dec 17:40 IST (manual dispatch works), so Vercel Cron is the backup (`vercel.json`, once a day per job) |
 | Live feed test | `ingest` on production, 15 Dec 16:46 IST: EDGAR 196, Alpaca News 600, PR Newswire 20 items; Finnhub key added later the same day |
 | Smoke test (1 share, market hours) | Skipped: the paper account is clean (0 orders) and a reset now would risk pilot trades; covered by evals and replay |
+| Post-deploy smoke test (`npm run smoke`, `.github/workflows/smoke.yml`) | Read-only: 32 checks (every page opens, no leaks, 404/401 where expected, 10 s budget); 32/32 on 17 Dec; runs after each production deploy and every 6 h |
 
 ## Components map (as built)
 

@@ -4,6 +4,16 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added (testing against Atlassian's seven test types, 17 Dec)
+- **`docs/TESTING.md`**: unit, integration, functional, end-to-end, acceptance, performance and smoke tests mapped to files and commands; an acceptance matrix tying each brief requirement to its tests and live evidence; misuse tests; an exploratory session record.
+- **Smoke test** (`scripts/smoke.mjs`, `npm run smoke`, `.github/workflows/smoke.yml`): read-only GETs against the live site after every production deploy, every 6 hours and on demand. Every page opens, no secret-shaped string or school address in the HTML, the removed disclaimer stays removed, unknown pages 404, job endpoints without the secret 401, each response inside 10 s. Uses no secret. Fails against a wrong site (checked).
+- **Performance and load evals** (3 cases): 600 news items through the real decide job within a time budget, no endless loop, entries ceiling, 10% cap, no double buy of a stock, unknown tickers never traded, LLM calls inside the daily cap and all metered, duplicate trigger under load places nothing.
+- **End-to-end replay now asserts** every stage (buy, stop exit, rejected weak news, report to Karthik only, trust drop after a loss) and runs in CI.
+
+### Fixed (17 Dec)
+- **`npm run replay` crashed on start** since the PGlite cleanup (16 Dec): the harness imported vitest, which plain `tsx` cannot load. The cleanup is now exported (`closeOpenDbs`) and registered by the eval file. Found in the exploratory session.
+- Guardrails affected: none weakened; adds checks only. Revert: delete `scripts/smoke.mjs`, `.github/workflows/smoke.yml`, the replay CI step and the load suite.
+
 ### Fixed (16 Dec: pages stopped refreshing once real positions existed)
 - **`/karthik` and `/family/NN` failed to re-render with live holdings** ("Functions cannot be passed directly to Client Components"): both passed an arrow function (`valueLabel`) from a server page into the client `HBars` chart. That branch renders only when positions exist, so it first failed after the 16 Dec buys. Vercel kept serving the last good copy (pages still opened, but with stale data) and the next deploy's build failed. `HBars` now takes a format name (`usd`, `pct`, `num`) and formats inside the client component.
 - **Regression test:** scans every server page for a function passed as a prop to any client component; it fails on the old code (mutation-checked).

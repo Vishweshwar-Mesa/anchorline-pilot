@@ -1,0 +1,24 @@
+name: smoke
+# Post-deploy smoke test: read-only GETs against the live site (no secret is used or needed).
+# Runs after every successful production deployment, every 6 hours, and on demand.
+on:
+  deployment_status:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Wait for the new deployment to take the production URL
+        if: github.event_name == 'deployment_status'
+        run: sleep 30
+      - name: Smoke test (pages open, no leaks, 404s and 401s where expected, time budget)
+        run: node scripts/smoke.mjs

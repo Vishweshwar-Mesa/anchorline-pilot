@@ -34,6 +34,7 @@ npm run lint                # typecheck + live-host grep + secret grep
 npm test                    # unit tests + Postgres integration tests (PGlite, no server needed)
 npm run evals               # deploy gate: 62 cases, run on the memory store AND on real Postgres (PGlite)
 npm run replay              # dry run of a full pilot day against fixtures (no network)
+npm run smoke               # read-only smoke test of the live site (pages, leaks, 404/401, time budget)
 npm run db:migrate          # apply db/migrations/*.sql to DATABASE_URL
 npm run dev                 # dashboard on http://localhost:3000
 ```

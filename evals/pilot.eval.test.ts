@@ -2,7 +2,7 @@
  * DEPLOY GATE. Each case: Input / Expected output / Assertion / Severity (critical = stop and fix now).
  * The same table is rendered in evals/EVALS.md. Never weaken a case to turn it green.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { defaultConfig } from "../lib/config";
 import { AlpacaPaperBroker, PaperUrlError, assertPaperUrl } from "../lib/broker/alpaca";
 import { prepareForSend, defaultContract, validateOutgoing } from "../lib/email/format";
@@ -19,7 +19,9 @@ import { reconcile } from "../lib/risk/reconcile";
 import { holdBreach, plannedExit } from "../lib/risk/hold";
 import { TradingCalendar } from "../lib/time";
 import { updateTrust, MAX_STEP } from "../lib/trust";
-import { KARTHIK, World, emptyChanges, emptyFormat, makeWorld, news, rawEmail } from "./harness";
+import { KARTHIK, World, closeOpenDbs, emptyChanges, emptyFormat, makeWorld, news, rawEmail } from "./harness";
+
+afterEach(closeOpenDbs); // free each PGlite instance (EVAL_STORE=pglite)
 
 const cfg = defaultConfig({} as any);
 const CAL = new TradingCalendar(["2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"]);
@@ -762,4 +764,63 @@ describe("database retry only where it is safe", () => {
     await expect(broken.insert("x", { a: 1 })).rejects.toThrow();
     expect(sent).toBe(1);
   });
+});
+
+// ======================================================================= performance and load
+// Atlassian "performance testing": how the system behaves under a heavy workload and a large amount of data.
+// A real morning saw about 480 candidates (16 Dec). These cases push more than that through the real decide job.
+describe("performance and load (heavy news morning)", () => {
+  const KNOWN = ["ACME", "BETA", "GAMMA", "DELTA", "OILCO", "XOM2"];
+  function heavyMorning(perTicker: number, unknown: number) {
+    const items = [];
+    for (const t of KNOWN) for (let i = 0; i < perTicker; i++) items.push(news({ id: `${t}-${i}`, ticker: t, headline: `${t} reports results well above expectations (${i})` }));
+    for (let i = 0; i < unknown; i++) items.push(news({ id: `zz-${i}`, ticker: `ZZ${i}`, headline: `ZZ${i} announces an update (${i})` }));
+    return items;
+  }
+  async function runDecide(w: World) {
+    w.clock.set("2026-12-15T13:15:00Z");
+    let r = await decideJob(w.ctx);
+    let chunks = 1;
+    while (r && (r as any).done === false && chunks < 40) { r = await decideJob(w.ctx); chunks++; }
+    return { r, chunks };
+  }
+
+  it("[high] 600 news items: decide finishes within its budget and the rules still hold", async () => {
+    const analyst = Object.fromEntries(KNOWN.map((t) => [t, {}]));
+    const w = await makeWorld({ analyst, items: heavyMorning(50, 300) });
+    const t0 = Date.now();
+    const { chunks } = await runDecide(w);
+    const ms = Date.now() - t0;
+    expect(ms).toBeLessThan(60_000); // the whole morning, every chunk, under one minute of wall time
+    expect(chunks).toBeLessThan(40); // never loops without end
+    const buys = w.broker.submitted.filter((o) => o.side === "buy");
+    const cfgNow = defaultConfig({} as any);
+    expect(buys.length).toBeGreaterThan(0); // the load test really trades, so the checks below are not vacuous
+    expect(buys.length).toBeLessThanOrEqual(10); // hard ceiling on entries per day
+    expect(new Set(buys.map((b) => b.symbol)).size).toBe(buys.length); // never two buys of one stock
+    for (const b of buys) {
+      const px = ({ ACME: 50, BETA: 40, GAMMA: 25, DELTA: 80, OILCO: 30, XOM2: 60 } as Record<string, number>)[b.symbol];
+      expect(b.qty * px).toBeLessThanOrEqual(100_000 * (cfgNow.max_position_pct / 100)); // cap holds under load
+    }
+    expect(buys.every((b) => KNOWN.includes(b.symbol))).toBe(true); // unknown tickers never traded
+  }, 120_000);
+
+  it("[high] LLM work under load stays inside the daily item cap (cost cannot run away)", async () => {
+    const w = await makeWorld({ analyst: Object.fromEntries(KNOWN.map((t) => [t, {}])), items: heavyMorning(50, 300) });
+    await runDecide(w);
+    const cfgNow = defaultConfig({} as any);
+    expect(w.llm.calls.length).toBeGreaterThan(0);
+    expect(w.llm.calls.length).toBeLessThanOrEqual(cfgNow.max_llm_items_per_day + cfgNow.max_thesis_per_day);
+    const logged = await w.store.select("llm_calls");
+    expect(logged.length).toBe(w.llm.calls.length); // every call is metered and stored
+  }, 120_000);
+
+  it("[high] a duplicate cron trigger during a heavy morning still places no second order", async () => {
+    const w = await makeWorld({ analyst: Object.fromEntries(KNOWN.map((t) => [t, {}])), items: heavyMorning(20, 50) });
+    await runDecide(w);
+    const before = w.broker.submitted.length;
+    const again = await decideJob(w.ctx);
+    expect(again.status).toBe("skipped");
+    expect(w.broker.submitted.length).toBe(before);
+  }, 120_000);
 });

@@ -72,4 +72,14 @@ Severity: **critical** = automatic stop, fix now. **high** = fix before next dep
 | 61 | Learning | flow | stop hit | closed, P&L < 0, trust_history written | | critical |
 | 62 | Final day | flow | open position on 18 Dec 15:00 ET | MOC (cls) exit | | critical |
 
+### Performance and load (added 17 Dec; see `docs/TESTING.md`)
+
+| Condition | Type | Input | Expected output | Assertion | Severity |
+|---|---|---|---|---|---|
+| Load | heavy morning | 600 news items (300 duplicates on 6 names, 300 unknown tickers) | decide finishes, under 60 s, under 40 chunks | at least 1 and at most 10 buys; one per stock; each within the 10% cap; no unknown ticker traded | high |
+| Load | cost | same 600 items | LLM calls within the daily item and thesis caps | every call metered in `llm_calls` | high |
+| Load | idempotence | heavy morning, then a duplicate trigger | skipped | no new order | high |
+
+Current count: 82 / 82 on the memory store and on real Postgres (17 Dec). The rows above #62 cover the 15 Dec gate; later suites (1-day hold, final-flatten resilience, flat-book daily loss, late triggers, buy window, supervisor, DB retry, load) are named in `docs/TESTING.md`.
+
 Soft assertions (subjective rubric, not hard rules) live only in the maker-checker script: whether two models agree on direction and materiality for four fixtures (beat, miss, injection, routine dividend).
