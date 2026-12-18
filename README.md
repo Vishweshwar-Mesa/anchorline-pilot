@@ -2,7 +2,7 @@
 
 A news-driven paper-trading pilot for Anchorline Capital. It reads public news and SEC filings, scores each idea with an LLM that has no tools, passes every idea through a risk gate written in code, and places orders in an **Alpaca paper account only** ($100,000 of pretend money). Every evening before the US open it emails the investment head a plain report. It follows verified condition-change emails from him, learns which news sources to trust, and publishes a no-login dashboard.
 
-Pilot window: 14 to 18 Dec 2026 (US trading days). Outside the window, and whenever `DRY_RUN` is not `false`, it never sends orders.
+Pilot window: 14 to 31 Dec 2026 (US trading days; extended from 18 Dec by the owner on 18 Dec; no new buys on the 24 Dec half day). Outside the window, and whenever `DRY_RUN` is not `false`, it never sends orders.
 
 > Paper money, not investment advice. The code refuses to run against any Alpaca host other than the paper host.
 
@@ -53,7 +53,7 @@ npm run dev                 # dashboard on http://localhost:3000
 | `KARTHIK_EMAIL` | yes | The only trusted sender and the only recipient |
 | `CRON_SECRET` | yes | Bearer token for `POST /api/jobs/<name>` |
 | `DRY_RUN` | yes | `false` only inside the pilot window |
-| `PILOT_START`, `PILOT_END` | no | Defaults 2026-12-14 and 2026-12-18 |
+| `PILOT_START`, `PILOT_END` | no | Defaults 2026-12-14 and 2026-12-31 (extended from 18 Dec) |
 | `TRIAGE_MODEL`, `THESIS_MODEL`, `EMAIL_MODEL` | no | Model ids; only Haiku or Sonnet ids are accepted, anything else falls back to the default |
 | `DAILY_LLM_ALERT_USD`, `DAILY_LLM_KILL_USD` | no | Defaults 1 and 3 |
 | `FAMILY_SHARE_PCT`, `DASHBOARD_URL`, `SEND_EMAIL_IN_DRY_RUN` | no | Report and dashboard options |

@@ -1,4 +1,4 @@
-import { readEnv, sizingBand, STARTING_EQUITY } from "../config";
+import { readEnv, sizingBand, STARTING_EQUITY, US_MARKET_HOLIDAYS } from "../config";
 import { SLIPPAGE_BUFFER } from "../risk/gate";
 import { Row, Store } from "../store/types";
 import { COST_FAMILIES, JOB_NAMES, costFamily, latestConfig, load, maskEmails, n, summary, toIso } from "./data";
@@ -28,7 +28,8 @@ function weekdays(from: string, to: string): string[] {
   const out: string[] = [];
   for (let t = Date.parse(`${from}T12:00:00Z`); t <= Date.parse(`${to}T12:00:00Z`); t += 86_400_000) {
     const d = new Date(t);
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.push(d.toISOString().slice(0, 10));
+    const iso = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !US_MARKET_HOLIDAYS.includes(iso)) out.push(iso);
   }
   return out;
 }

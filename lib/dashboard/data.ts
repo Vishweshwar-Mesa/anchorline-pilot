@@ -1,4 +1,4 @@
-import { OPERATOR_FIELDS, STARTING_EQUITY, defaultConfig, readEnv, PilotConfig } from "../config";
+import { OPERATOR_FIELDS, STARTING_EQUITY, US_MARKET_HOLIDAYS, defaultConfig, readEnv, PilotConfig } from "../config";
 import { PostgresStore } from "../store/postgres";
 import { Row, Store } from "../store/types";
 import { category } from "../jobs/report";
@@ -81,7 +81,7 @@ export function tradingDaysLeft(end: string, now = new Date()): number {
   let c = 0;
   for (let t = Date.parse(`${today}T12:00:00Z`); t <= Date.parse(`${end}T12:00:00Z`); t += 86_400_000) {
     const d = new Date(t);
-    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    if (d.getUTCDay() === 0 || d.getUTCDay() === 6 || US_MARKET_HOLIDAYS.includes(d.toISOString().slice(0, 10))) continue;
     if (afterClose && d.toISOString().slice(0, 10) === today) continue;
     c++;
   }

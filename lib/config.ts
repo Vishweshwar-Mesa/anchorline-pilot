@@ -193,6 +193,8 @@ export interface Env {
   FAMILY_SHARE_PCT: number;
   SEND_EMAIL_IN_DRY_RUN: boolean;
   DASHBOARD_URL?: string;
+  /** US half days (13:00 ET close). No new buys: the same-day sell runs from 14:00 ET, after that close. */
+  NO_ENTRY_DATES: string[];
 }
 
 export function readEnv(env: NodeJS.ProcessEnv = process.env): Env {
@@ -202,14 +204,18 @@ export function readEnv(env: NodeJS.ProcessEnv = process.env): Env {
     ALPACA_SECRET_KEY: env.ALPACA_SECRET_KEY,
     ALPACA_BASE_URL: env.ALPACA_BASE_URL,
     PILOT_START: env.PILOT_START || "2026-12-14",
-    PILOT_END: env.PILOT_END || "2026-12-18",
+    PILOT_END: env.PILOT_END || "2026-12-31",
     DRY_RUN: (env.DRY_RUN ?? "true").toLowerCase() !== "false",
     KARTHIK_EMAIL: (env.KARTHIK_EMAIL || "squad_1@pg27.mesaschool.co").toLowerCase(),
     FAMILY_SHARE_PCT: Number.isFinite(share) && share > 0 && share <= 100 ? share : 100 / 14,
     SEND_EMAIL_IN_DRY_RUN: (env.SEND_EMAIL_IN_DRY_RUN ?? "false").toLowerCase() === "true",
     DASHBOARD_URL: env.DASHBOARD_URL?.replace(/\/$/, ""),
+    NO_ENTRY_DATES: (env.NO_ENTRY_DATES ?? "2026-11-27,2026-12-24").split(",").map((x) => x.trim()).filter(Boolean),
   };
 }
+
+/** US market holidays in and around the pilot, for dashboard day counts only (jobs use the broker's own calendar). */
+export const US_MARKET_HOLIDAYS = ["2026-11-26", "2026-12-25", "2027-01-01"];
 
 /** Orders are only ever sent when DRY_RUN is false AND the trade date is inside the pilot window. */
 export function isDryRun(env: Env, tradeDate: string): boolean {

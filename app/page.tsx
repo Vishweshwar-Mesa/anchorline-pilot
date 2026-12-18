@@ -56,7 +56,7 @@ export default async function Home() {
       <main id="main" className="home">
         <section className="hero" data-anim>
           <div className="hero-glow" aria-hidden="true" />
-          <span className={`pill ${live ? "live" : ""}`}><i aria-hidden="true" />{live ? "Running" : "Waiting for the next job"} · pilot 14 to 18 Dec 2026</span>
+          <span className={`pill ${live ? "live" : ""}`}><i aria-hidden="true" />{live ? "Running" : "Waiting for the next job"} · pilot 14 to 31 Dec 2026</span>
           <h1 className="hero-title">News in. Reasons out.<br /><span className="hero-accent">Every trade explained.</span></h1>
           <p className="hero-sub">A news-driven trading pilot for Anchorline Capital. It reads public news and SEC filings, scores them with an AI that cannot trade, checks every idea against rules written in code, and places orders in an Alpaca paper account that started with $100,000.</p>
           <div className="hero-cta">

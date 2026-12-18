@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Shell lastUpdated={shell.lastUpdated} families={FAMILIES.map((f) => ({ id: f.id, label: f.label }))}>
           {children}
           <footer className="footer">
-            Anchorline Capital trading pilot, 14 to 18 Dec 2026, run in an Alpaca paper account. Every figure is read from the pilot database; a dash means the value is not recorded yet.
+            Anchorline Capital trading pilot, 14 to 31 Dec 2026 (extended from 18 Dec), run in an Alpaca paper account. Every figure is read from the pilot database; a dash means the value is not recorded yet.
           </footer>
         </Shell>
         <Motion />

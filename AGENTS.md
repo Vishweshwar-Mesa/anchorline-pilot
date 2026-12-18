@@ -10,7 +10,7 @@ deterministic risk gate written in code, and places orders in an **Alpaca PAPER 
 It emails the investment head (Karthik) an evening report before every US open, follows verified condition-change
 emails from him, learns which news sources to trust, and publishes a public no-login dashboard.
 
-Pilot window: 14 to 18 Dec 2026 (US trading days). Outside the window it runs in DRY_RUN and never sends orders.
+Pilot window: 14 to 31 Dec 2026 (US trading days; extended from 18 Dec by the owner on 18 Dec; no new buys on the 24 Dec half day). Outside the window it runs in DRY_RUN and never sends orders.
 
 ## Build and run
 

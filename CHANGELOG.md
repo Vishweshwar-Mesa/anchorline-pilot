@@ -4,6 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed (pilot extended to 31 Dec, owner decision on 18 Dec)
+- **What:** `PILOT_END` moved from 18 Dec to 31 Dec 2026 (Vercel production env and code default). Eight more US trading days: 21, 22, 23, 24 (half day), 28, 29, 30, 31 Dec. 25 Dec and 1 Jan are market holidays (the jobs use Alpaca's calendar).
+- **Why:** the owner wants the system to keep trading; 9 of 20 trades were completed by 17 Dec and the 10-a-day ceiling made 20 impossible by 18 Dec.
+- **How:** orders are sent only inside the pilot window, so extending the window keeps orders flowing; nothing else about the rules changes (10% cap, cash floor, 1-day hold, kill switches, email trust). The pace controller now spreads the 20 over the longer window, so the score bar returns toward 0.60 while on pace and drops again if behind.
+- **New rule: no buys on half days** (`NO_ENTRY_DATES`, default 27 Nov and 24 Dec 2026). The market closes at 13:00 ET while the same-day sell runs from 14:00 ET, so a 24 Dec buy would be held over Christmas with its stop cancelled. Evals: `early-close days` (3 cases, mutation-checked).
+- Dashboard day counts skip market holidays (`US_MARKET_HOLIDAYS`); page text says 14 to 31 Dec.
+- Guardrails affected: adds row 29; none weakened. Revert: set `PILOT_END=2026-12-18` in Vercel and redeploy.
+
 ### Added (testing against Atlassian's seven test types, 17 Dec)
 - **`docs/TESTING.md`**: unit, integration, functional, end-to-end, acceptance, performance and smoke tests mapped to files and commands; an acceptance matrix tying each brief requirement to its tests and live evidence; misuse tests; an exploratory session record.
 - **Smoke test** (`scripts/smoke.mjs`, `npm run smoke`, `.github/workflows/smoke.yml`): read-only GETs against the live site after every production deploy, every 6 hours and on demand. Every page opens, no secret-shaped string or school address in the HTML, the removed disclaimer stays removed, unknown pages 404, job endpoints without the secret 401, each response inside 10 s. Uses no secret. Fails against a wrong site (checked).

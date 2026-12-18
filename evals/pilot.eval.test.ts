@@ -3,7 +3,7 @@
  * The same table is rendered in evals/EVALS.md. Never weaken a case to turn it green.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfig } from "../lib/config";
+import { defaultConfig, readEnv } from "../lib/config";
 import { AlpacaPaperBroker, PaperUrlError, assertPaperUrl } from "../lib/broker/alpaca";
 import { prepareForSend, defaultContract, validateOutgoing } from "../lib/email/format";
 import { verifySender } from "../lib/email/verify";
@@ -823,4 +823,26 @@ describe("performance and load (heavy news morning)", () => {
     expect(again.status).toBe("skipped");
     expect(w.broker.submitted.length).toBe(before);
   }, 120_000);
+});
+
+// ======================================================================= pilot extended to 31 Dec (owner decision, 18 Dec)
+describe("early-close days (pilot extended to 31 Dec)", () => {
+  it("[critical] no buy on a half day: candidates rejected with the reason, nothing sent", async () => {
+    const w = await makeWorld({ env: { NO_ENTRY_DATES: "2026-12-15" } });
+    w.clock.set("2026-12-15T13:15:00Z");
+    await decideJob(w.ctx);
+    expect(w.broker.submitted.filter((o) => o.side === "buy")).toHaveLength(0);
+    const c = (await w.store.select("candidates")).find((x) => x.ticker === "ACME");
+    expect(c?.status).toBe("rejected");
+    expect(String(c?.reject_reason)).toContain("early-close");
+  });
+  it("[critical] control: the day before a half day still buys", async () => {
+    const w = await makeWorld({ env: { NO_ENTRY_DATES: "2026-12-16" } });
+    w.clock.set("2026-12-15T13:15:00Z");
+    await decideJob(w.ctx);
+    expect(w.broker.submitted.filter((o) => o.side === "buy")).toHaveLength(1);
+  });
+  it("[high] 24 Dec 2026 is a half day by default", () => {
+    expect(readEnv({} as any).NO_ENTRY_DATES).toContain("2026-12-24");
+  });
 });

@@ -26,7 +26,7 @@ export function loadFailed(r: { error: string; loadedAt: string }): ReactNode {
 }
 
 /** Progress toward the required completed trades (completed = bought and sold, sell filled), with days left. */
-export function Progress({ completed, required, daysLeft, open, pilotEnd = "2026-12-18", compact }: { completed: number; required: number; daysLeft: number; open?: number; pilotEnd?: string; compact?: boolean }) {
+export function Progress({ completed, required, daysLeft, open, pilotEnd = "2026-12-31", compact }: { completed: number; required: number; daysLeft: number; open?: number; pilotEnd?: string; compact?: boolean }) {
   const pct = Math.min(100, (completed / Math.max(1, required)) * 100);
   const end = new Date(`${pilotEnd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   return (

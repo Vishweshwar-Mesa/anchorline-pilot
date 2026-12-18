@@ -6,7 +6,10 @@ Read this and the whole [CHANGELOG.md](../CHANGELOG.md) before touching anything
 
 An automated, news-driven paper-trading pilot for Anchorline Capital, a family office in Coimbatore serving 14 families. The investment head (Karthik) gets an evening report before every US open and can change conditions by email. Paper money only ($100,000 in an Alpaca paper account). Pilot window: Mon 14 to Fri 18 Dec 2026 (US trading days). Target: at least 20 completed trades, each with a written reason, a source URL and a timestamp, and never an invented reason.
 
-## Status (17 Dec 2026, 15:00 IST)
+## Status (18 Dec 2026, 18:00 IST)
+
+**Pilot extended to 31 Dec 2026** (owner decision, 18 Dec): `PILOT_END=2026-12-31` in Vercel production. No new buys on the 24 Dec half day. 17 Dec: FEIM and ESLT bought and sold the same day (+$81.05); 9 of 20 completed; equity $99,485.41.
+
 
 | Area | State |
 |---|---|

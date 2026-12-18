@@ -379,6 +379,13 @@ export async function placeEntries(ctx: JobContext, d: string, cfg: PilotConfig,
     for (const c of candidates) await ctx.store.update("candidates", { id: c.id }, { status: "rejected", reject_reason: out.halted });
     return out;
   }
+  // Half days (13:00 ET close, e.g. 24 Dec): the same-day sell runs from 14:00 ET, so a buy would be stuck over the
+  // holiday with its stop cancelled. No new buys; exits still run.
+  if ((ctx.env.NO_ENTRY_DATES ?? []).includes(d)) {
+    out.halted = "early-close day (market shuts at 13:00 ET): no new buys today, so nothing is held over the holiday";
+    for (const c of candidates) await ctx.store.update("candidates", { id: c.id }, { status: "rejected", reject_reason: out.halted });
+    return out;
+  }
   const account = await ctx.broker.account();
   const positions = await ctx.broker.positions();
   const stored = (await ctx.store.getState<{ date: string; breaches: string[] }>("reconciler_breaches")) ?? { date: "", breaches: [] };
